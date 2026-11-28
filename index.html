@@ -103,6 +103,14 @@ textarea{-webkit-user-select:text;user-select:text;font:inherit;color:var(--text
 #shInfo .kpl{color:var(--text2);font-size:12px}
 #mvbar{position:absolute;bottom:calc(54px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;background:var(--surface);border:.5px solid var(--border);border-left:3px solid #EF9F27;border-radius:3px;padding:5px 6px 5px 9px;font-size:12px;z-index:7;max-width:calc(100% - 24px)}
 #mvbar button{height:28px;font-size:12px}
+#fbar{position:absolute;bottom:calc(54px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:4px;background:var(--surface);border:.5px solid var(--border);border-radius:4px;padding:4px 5px;z-index:6;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
+#fbar button{height:32px;min-width:32px;padding:0 8px;font-size:13px;flex:none}
+#fbar .fon{background:var(--accent-bg);color:var(--accent-text);border-color:var(--accent-text);font-weight:500}
+#fbar .flbl{font-size:11px;color:var(--text2);padding:0 4px;white-space:nowrap;flex:none}
+body.bars-off #fbar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+body.popopen #fbar,body.popopen #fplay{display:none!important}
+#fplay{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));bottom:calc(54px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;padding:0;font-size:17px;display:none;align-items:center;justify-content:center;z-index:6;background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+body.bars-off #fplay{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
 .kp{margin:6px 0 0;padding-left:18px}
 .kp li{margin:2px 0}
 .dchip{font-size:12px;color:var(--text2);font-weight:400;margin-left:6px}
@@ -110,7 +118,8 @@ textarea{-webkit-user-select:text;user-select:text;font:inherit;color:var(--text
 @media print{body>*{display:none!important}
 #phdr,#pftr{position:fixed;left:0;right:0;font-style:italic;font-size:11px;line-height:1.45;color:#000}
 #phdr{top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-#pftr{bottom:0}
+#pftr{bottom:0;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+#pftr .pmis{font-size:9px;color:#555;text-align:right;max-width:46%}
 #phdr b,#pftr b{font-weight:600;font-style:normal}
 #phdr img{height:36px;width:auto;flex:none}
 .pblk{page-break-after:always;break-after:page;padding:46px 0 34px}
@@ -259,6 +268,8 @@ textarea{-webkit-user-select:text;user-select:text;font:inherit;color:var(--text
 
   <button id="barTab" class="ui" aria-label="Hide the toolbars"><span data-ico="chev" data-s="14"></span></button>
 
+  <div id="fbar" class="ui" role="toolbar" aria-label="Animation frames"></div>
+  <button id="fplay" class="ui" aria-label="Play the animation">▶</button>
   <div id="botbar" class="ui">
     <div id="status">Draft</div>
     <button id="bIcons" style="padding:0 12px"><span data-ico="grid" data-s="16"></span>Icons</button>
@@ -306,6 +317,7 @@ textarea{-webkit-user-select:text;user-select:text;font:inherit;color:var(--text
   <div class="pop" id="pMore">
     <button class="menu" id="mSave"><span data-ico="save" data-s="18"></span>Save drill</button>
     <button class="menu" id="mNew"><span data-ico="plus" data-s="18"></span>New drill</button>
+    <button class="menu" id="mAnim"><span data-ico="full" data-s="18"></span><span id="mAnimTxt">Animate</span></button>
     <button class="menu" id="mLogo"><span data-ico="image" data-s="18"></span>Rink logo</button>
     <button class="menu" id="fs"><span data-ico="full" data-s="18"></span>Full screen</button>
     <button class="menu" id="img"><span data-ico="image" data-s="18"></span>Save image (PNG)</button>
@@ -579,6 +591,23 @@ function stableSnap(sn){
   sn.sub=k;
   return sn;
 }
+/* Plans switched back from "everything in one section" before that put the
+   drills back: each drill still sits on the old shared section. Move any card
+   resting on another plain section of its layout back to its own. */
+function fixOneLeftovers(){
+  var ch=false;
+  (DB.plans||[]).forEach(function(pl){
+    if(!pl||!Array.isArray(pl.slots)||oneOf(pl))return;
+    var L=layoutOf(pl);
+    cellsOf(pl).forEach(function(i){
+      var c=pl.slots[i]; if(!c||!c.snap)return;
+      var cv=cellView(pl,i);
+      if(c.snap.mode===cv[0]&&c.snap.sub===cv[1])return;
+      if(c.snap.mode===L.m&&L.keys.indexOf(c.snap.sub)>=0&&cv[0]===L.m){fitSnap(c.snap,cv[0],cv[1]);ch=true;}
+    });
+  });
+  if(ch)persist();
+}
 function fixDrillViews(){
   var ch=false;
   (DB.drills||[]).forEach(function(d){
@@ -716,6 +745,7 @@ var SLP=layoutRects(PLANL.sixth);
 var svg=document.getElementById('rink'), ink=document.getElementById('ink'), world=document.getElementById('world'), layer=document.getElementById('items'), vr=document.getElementById('viewRect');
 var mode='full', sub='Whole sheet', wrot=0;
 var tool='draw', ptype='skate', color='#A726FF';
+var NF=1, CF=0, animOn=false, playing=null, FMAX=12, fDel=false;
 var lines=[], items=[], hist=[], raw=null, prev=null, drag=null, act=null, penSeen=false, clearArmed=false, sel=null, lastTap=null, nid=1, boxEl=null;
 
 function el(tag,attrs){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);return e;}
@@ -817,19 +847,19 @@ var HDRLOGO=document.getElementById('lg').getAttribute('href');   /* CrossIce, a
 /* MAJOR.MINOR.PATCH. Patch for fixes, minor for new features, major for
    anything that changes saved drills in a way an older build cannot read.
    The service worker's cache name in sw.js carries the same number. */
-var APPVER='0.22.0';
+var APPVER='0.27.0';
 
 /* ---------- tags ---------- */
-var TAGS=[['skate','Skating'],['puck','Puck Handling'],['pass','Passing'],['shoot','Shooting'],
+var TAGS=[['warm','Warm-up'],['skate','Skating'],['puck','Puck Handling'],['pass','Passing'],['shoot','Shooting'],
           ['accuracy','Accuracy'],['heads','Heads Up'],
           ['battle','Battle / 1v1'],['game','Small Area Game'],['fun','Fun / Chaos'],['goalie','Goalie']];
 var LEVELS=[['u8','8U'],['u10','10U'],['u12','12U'],['u14','14U+']];
 var ALLTAGS=TAGS.concat(LEVELS);
 var LVLK=LEVELS.map(function(t){return t[0];});
-var TAGV=2;
+var TAGV=3;
 /* Every drill in the library up to this point came from 8U practices. */
 var LVLV=1;
-var TAGW={
+var TAGW={warm:['warm-up','warm up','warmup','warm'],
  skate:['skat','stride','edge','crossover','backward','glide','forward','agility','abc','obstacle','relay','race',' lap','pivot','transition','c-cut','mohawk','tag'],
  puck:['stickhandl','puck handl','puck control','dangle','toe drag','chaos','handling','carry'],
  pass:['pass','give and go','give-and-go','saucer','one-touch'],
@@ -843,7 +873,33 @@ var TAGW={
 };
 function tagName(k){for(var i=0;i<ALLTAGS.length;i++)if(ALLTAGS[i][0]===k)return ALLTAGS[i][1];return k;}
 function isLvl(k){return LVLK.indexOf(k)>=0;}
-function hasLvl(d){return (d.tags||[]).some(isLvl);}
+/* Tags on a club drill are the club's. A coach's own changes sit on top in
+   d.my ({add:[], rm:[]}), so they can always go back to the club's tags and
+   later fixes to the club's tags still reach them. Admin edits the club's. */
+function personal(d){return !!(d&&d.core&&!ADMIN);}
+function tagsOf(d){
+  var b=Array.isArray(d.tags)?d.tags:[];
+  if(!d.core||!d.my)return b;
+  var rm=d.my.rm||[], add=d.my.add||[];
+  return b.filter(function(t){return rm.indexOf(t)<0;}).concat(add.filter(function(t){return b.indexOf(t)<0;}));
+}
+function myChanged(d){return !!(d&&d.my&&((d.my.add||[]).length||(d.my.rm||[]).length));}
+/* Turn one tag on or off for this drill, in the right layer. */
+function setTag(d,k,on){
+  if(personal(d)){
+    var b=Array.isArray(d.tags)?d.tags:[];
+    d.my=d.my||{add:[],rm:[]}; d.my.add=d.my.add||[]; d.my.rm=d.my.rm||[];
+    d.my.add=d.my.add.filter(function(x){return x!==k;}); d.my.rm=d.my.rm.filter(function(x){return x!==k;});
+    if(on&&b.indexOf(k)<0)d.my.add.push(k);
+    if(!on&&b.indexOf(k)>=0)d.my.rm.push(k);
+    if(!myChanged(d))delete d.my;
+    return;
+  }
+  d.tags=Array.isArray(d.tags)?d.tags:[];
+  var i=d.tags.indexOf(k);
+  if(on&&i<0)d.tags.push(k); if(!on&&i>=0)d.tags.splice(i,1);
+}
+function hasLvl(d){return tagsOf(d).some(isLvl);}
 function autoTags(d){
   var txt=((d.name||'')+' '+((d.snap&&d.snap.desc)||'')).toLowerCase(), out=[];
   TAGS.forEach(function(t){
@@ -870,7 +926,7 @@ function autoTagAll(){
     if(!Array.isArray(d.tags)){d.tags=autoTags(d);ch=true;}
     if(d.fav!==true&&d.fav!==false){d.fav=false;ch=true;}
   });
-  if(DB.tagv!==TAGV){if(retagNew(['accuracy','heads']))ch=true;DB.tagv=TAGV;ch=true;}
+  if(DB.tagv!==TAGV){if(retagNew(['accuracy','heads','warm']))ch=true;DB.tagv=TAGV;ch=true;}
   /* Once only. A drill added later with no level is left alone rather than
      being quietly called 8U, so an untagged drill stays visibly untagged. */
   if(DB.lvlv!==LVLV){
@@ -926,8 +982,13 @@ var HOWTO=[
   ['Level first','Level sits on its own row above the skills, since most coaches pick their age group first and then choose what to work on.'],
   ['More tags','The skill row slides sideways. \u25be All opens every skill at once; whatever you have switched on is kept at the front of the row.'],
   ['Level','8U to 14U+ sits on its own row. Nothing in a drill\u2019s words says what age it is for, so these are never guessed \u2014 set them yourself.'],
+  ['Your tags on club drills','Change the tags on any club drill to suit how you look for drills. Your changes are yours only, marked \u201cyour tags\u201d, and Back to club tags in the drill\u2019s Tags undoes them all at once. When the club fixes a drill\u2019s tags, you get the fix and keep your changes.'],
+  ['Warm-ups','Tag a drill Warm-up and it shows under the Warm-up chip in the library. Each plan has a Warm-up row above the sections: Add warm-up picks from your warm-up drills (or All drills). It runs for the warm-up minutes in your practice times, everyone together, and prints first.'],
+  ['Versions of a drill','When a drill grows harder or easier, keep the versions together as v1, v2, v3. + Version on any drill opens a copy linked as the next version; change it and add a short version note under (i), like \u201cadds pucks\u201d. To link drills you already have, tap Select, tick them in order, then Link as versions. The library stacks a family into one card \u2014 tap \u201c3 versions\u201d to open it, or switch Versions to Every version to see them all. In a plan, the v1 v2 v3 buttons under a drill swap versions in one tap.'],
+  ['Animate a drill','Tap Animate in the \u2026 menu. Frame 1 is where everyone starts: draw their skating, passing and puck-carrying lines. Tap + and each player and puck jumps to the end of its line in frame 2. Draw the next lines and tap + again. Drag anything that should end up somewhere else. \u25b6 plays it, sliding each icon along its line. Tap a frame number to go back and change it, \u2212 removes a frame, and the speed button cycles \u00bd\u00d7, 1\u00d7, 2\u00d7. A printed or saved picture shows the starting spots with every line, numbered by step.'],
   ['Review a practice','In a plan, tap Review practice. Give each drill a thumbs up or down and a line on what happened or what to change. The last result shows on the drill in the library, and pops up when you put that drill in a new plan. The Notes chip shows only drills you have notes on.'],
-  ['Team','The Team tab holds your roster for the season: first names only, each in a skill group (White, Red, Green, Blue by default \u2014 rename or add groups to suit). G marks a regular goalie. Start next season copies everyone forward.'],
+  ['Team','The Team tab holds your roster for the season: first names only, each in a group (Group 1 to 6 by default \u2014 rename them, switch to White, Red, Green, Blue, or add and remove groups to suit). G marks a regular goalie. Start next season copies everyone forward.'],
+  ['Combined practices','A plan can take in more than one team \u2014 all of 8U plus pre-team, say. Tap Teams\u2026 in the plan and pick each one. Groups today then splits everyone who is there into 2 to 8 even groups of kids at a similar level, or Season keeps each kid\u2019s own group.'],
   ['Who\u2019s here','In a plan, pick the team, then Who\u2019s here. Tick the kids at practice, move anyone to another group for today only, pick today\u2019s goalie, or let Even out groups balance the numbers. The plan then shows each group and which station it starts at and moves to.'],
   ['Names on printouts','The Team tab has a switch for names on printed plans. Off, the rotation page shows group colors and head counts only.'],
   ['Drill times in a plan','Each drill in a plan gets the drill time split evenly: a 50-minute practice less 10 warm-up and 3 setup leaves 37 minutes, divided by the number of drills and rounded down. Change in the plan sets your practice length, warm-up and setup, or a number for one plan only.'],
@@ -964,7 +1025,9 @@ var HOWTO=[
  ]]
 ];
 function howTo(){
-  var h='<p class="note" style="margin:8px 0 2px">Most of this you will never need. These are the bits that are not obvious.</p>';
+  var h='<div style="margin:10px 0 6px;padding:10px 12px;border-left:3px solid var(--accent-text);background:var(--surface);border-radius:4px">'
+    +'<div style="font-size:15px;font-weight:500;line-height:1.35">'+esc(MISSION)+'</div></div>';
+  h+='<p class="note" style="margin:8px 0 2px">Most of this you will never need. These are the bits that are not obvious.</p>';
   HOWTO.forEach(function(g){
     h+='<div style="margin-top:12px;font-size:13px;font-weight:500">'+esc(g[0])+'</div>';
     g[1].forEach(function(r){
@@ -1009,9 +1072,9 @@ function sortDrills(L){
    each give you, without the chip's own state getting in the way. */
 function matchDrill(d,q,f,fav){
   if(fav&&!d.fav)return false;
-  for(var i=0;i<f.length;i++)if((d.tags||[]).indexOf(f[i])<0)return false;
+  var dt=tagsOf(d); for(var i=0;i<f.length;i++)if(dt.indexOf(f[i])<0)return false;
   if(!q)return true;
-  var hay=(d.name+' '+((d.snap&&d.snap.desc)||'')+' '+(((d.snap&&d.snap.keys)||[]).join(' '))+' '+(d.tags||[]).map(tagName).join(' ')).toLowerCase();
+  var hay=(d.name+' '+((d.snap&&d.snap.desc)||'')+' '+(((d.snap&&d.snap.keys)||[]).join(' '))+' '+tagsOf(d).map(tagName).join(' ')).toLowerCase();
   return hay.indexOf(q)>=0;
 }
 var PERS=[10,20,30];
@@ -1115,12 +1178,14 @@ function tagBar(){
     +arrow('\u25be All')+'</div>';
   return h;
 }
-function tagTxt(d){return (d.tags&&d.tags.length)?' \u00b7 '+esc(d.tags.map(tagName).join(' \u00b7 ')):'';}
+function tagTxt(d){var t=tagsOf(d);return t.length?' \u00b7 '+esc(t.map(tagName).join(' \u00b7 ')):'';}
 
 /* ---------- team: roster and skill groups ----------
    First names only, by design: one short box per kid and nothing else - no
    birthdays, no contact details. It lives on this device and in the coach's
    own backups, never in the club export. */
+var GRPN=[['g1','Group 1','#E5383B'],['g2','Group 2','#1F5FD1'],['g3','Group 3','#2E9E5B'],['g4','Group 4','#F08C00'],['g5','Group 5','#8A3FD1'],['g6','Group 6','#E8B800'],['g7','Group 7','#8B939B'],['g8','Group 8','#15140F']];
+var GRP6=GRPN.slice(0,6);
 var GRP0=[['white','White','#FFFFFF'],['red','Red','#E5383B'],['green','Green','#2E9E5B'],['blue','Blue','#1F5FD1']];
 var GRPX=[['gold','Gold','#E8B800'],['purple','Purple','#8A3FD1'],['orange','Orange','#F08C00'],['gray','Gray','#8B939B']];
 var TLEVELS=[['u6','6U']].concat(LEVELS.slice(0,3)).concat([['u14','14U'],['u16','16U'],['u18','18U']]);
@@ -1130,7 +1195,7 @@ function curTeam(){return getTeam(DB.curTeam)||teams()[0]||null;}
 function seasonNow(){var d=new Date(),y=d.getFullYear(),m=d.getMonth();if(m<6)y--;return y+'–'+String(y+1).slice(-2);}
 function makeTeam(name,level,season){
   return {id:uid(),name:String(name||'My team').slice(0,40),level:level||'u8',season:season||seasonNow(),
-    groups:GRP0.map(function(g){return {k:g[0],name:g[1],col:g[2]};}),kids:[]};
+    groups:GRP6.map(function(g){return {k:g[0],name:g[1],col:g[2]};}),kids:[]};
 }
 function cleanName(v){return String(v||'').replace(/\s+/g,' ').trim().slice(0,20);}
 function grpOf(T,k){for(var i=0;i<T.groups.length;i++)if(T.groups[i].k===k)return T.groups[i];return T.groups[0];}
@@ -1140,44 +1205,69 @@ function kidSort(T,a,b){
   var ia=T.groups.indexOf(grpOf(T,a.g)), ib=T.groups.indexOf(grpOf(T,b.g));
   return ia-ib||a.name.localeCompare(b.name);
 }
-/* ---------- a practice's team ---------- */
-function planTeam(pl){return pl&&pl.teamId?getTeam(pl.teamId):null;}
-function todayG(pl,kid){var T=planTeam(pl), m=pl.moves&&pl.moves[kid.id];return grpOf(T,m||kid.g).k;}
-function presentKids(pl){
-  var T=planTeam(pl); if(!T)return [];
-  var a=pl.att||[]; return T.kids.filter(function(k){return a.indexOf(k.id)>=0;});
+/* ---------- a practice's teams ----------
+   A practice can take in more than one team - the weekly all-8U-plus-pre-team
+   ice, say. Kids keep their season groups; "groups today" can instead split
+   whoever turned up into 2 to 8 even groups, best skaters first. */
+function planTeams(pl){
+  if(!pl)return [];
+  if(!Array.isArray(pl.teamIds)&&pl.teamId)pl.teamIds=[pl.teamId];
+  return (pl.teamIds||[]).map(getTeam).filter(Boolean);
 }
-/* Goalie today: the team's regular goalies unless this practice says otherwise
-   (at 8U it changes every week). */
-function gkIds(pl){var T=planTeam(pl);if(!T)return [];return Array.isArray(pl.gk)?pl.gk:T.kids.filter(function(k){return k.gk;}).map(function(k){return k.id;});}
+function planTeam(pl){return planTeams(pl)[0]||null;}
+function allKids(pl){var o=[];planTeams(pl).forEach(function(T){T.kids.forEach(function(k){o.push(k);});});return o;}
+function kidTeam(pl,kid){var r=null;planTeams(pl).forEach(function(T){if(T.kids.indexOf(kid)>=0)r=T;});return r;}
+/* 0 = best tier, 1 = lowest, so kids from teams with different group lists sort together */
+function tierOf(pl,kid){var T=kidTeam(pl,kid);if(!T||T.groups.length<2)return 0;return T.groups.indexOf(grpOf(T,kid.g))/(T.groups.length-1);}
+function presentKids(pl){var a=pl.att||[];return allKids(pl).filter(function(k){return a.indexOf(k.id)>=0;});}
+/* Goalie today: the teams' regular goalies unless this practice says
+   otherwise (at 8U it changes every week). */
+function gkIds(pl){return Array.isArray(pl.gk)?pl.gk:allKids(pl).filter(function(k){return k.gk;}).map(function(k){return k.id;});}
 function goaliesToday(pl){var g=gkIds(pl);return presentKids(pl).filter(function(k){return g.indexOf(k.id)>=0;});}
+function skatersHere(pl){var g=gkIds(pl);return presentKids(pl).filter(function(k){return g.indexOf(k.id)<0;});}
+/* The groups this practice uses, and which group each kid is in before any
+   one-day moves. */
+function baseGroups(pl){
+  var N=+pl.ng||0, out={list:[],of:{}};
+  if(N>1){
+    out.list=GRPN.slice(0,N).map(function(g){return {k:'n'+g[0].slice(1),name:g[1],col:g[2]};});
+    var sk=skatersHere(pl).slice().sort(function(a,b){return tierOf(pl,a)-tierOf(pl,b)||a.name.localeCompare(b.name);});
+    var per=Math.floor(sk.length/N), extra=sk.length%N, at=0;
+    for(var g=0;g<N;g++){var c=per+(g<extra?1:0);for(var j=0;j<c;j++)out.of[sk[at++].id]=out.list[g].k;}
+    return out;
+  }
+  planTeams(pl).forEach(function(T){T.groups.forEach(function(G){if(!out.list.some(function(x){return x.k===G.k;}))out.list.push(G);});});
+  allKids(pl).forEach(function(k){var T=kidTeam(pl,k);out.of[k.id]=grpOf(T,k.g).k;});
+  return out;
+}
+function todayG(pl,kid,B){B=B||baseGroups(pl);var m=pl.moves&&pl.moves[kid.id];
+  if(m&&B.list.some(function(x){return x.k===m;}))return m; return B.of[kid.id]||(B.list[0]&&B.list[0].k);}
 function groupsToday(pl){
-  var T=planTeam(pl); if(!T)return [];
-  var g=gkIds(pl), here=presentKids(pl).filter(function(k){return g.indexOf(k.id)<0;});
-  return T.groups.map(function(G){
-    return {g:G,kids:here.filter(function(k){return todayG(pl,k)===G.k;}).sort(function(a,b){return a.name.localeCompare(b.name);})};
+  if(!planTeams(pl).length)return [];
+  var B=baseGroups(pl), here=skatersHere(pl);
+  return B.list.map(function(G){
+    return {g:G,kids:here.filter(function(k){return todayG(pl,k,B)===G.k;}).sort(function(a,b){return a.name.localeCompare(b.name);})};
   }).filter(function(x){return x.kids.length;});
 }
 /* Even out: move one kid at a time from the biggest group toward the
    smallest, a step at a time down or up the tiers, until no group is more
    than one bigger than another. Moves are for today only. */
 function evenOut(pl){
-  var T=planTeam(pl); if(!T)return 0;
-  var used=groupsToday(pl).map(function(x){return x.g.k;}), n=0;
+  if(!planTeams(pl).length)return 0;
+  var B=baseGroups(pl), used=groupsToday(pl).map(function(x){return x.g.k;}), n=0;
   if(used.length<2)return 0;
   pl.moves=pl.moves||{};
-  for(var it=0;it<60;it++){
+  for(var it=0;it<80;it++){
     var G=groupsToday(pl).filter(function(x){return used.indexOf(x.g.k)>=0;});
     var sz={}; used.forEach(function(k){sz[k]=0;}); G.forEach(function(x){sz[x.g.k]=x.kids.length;});
     var big=used[0],small=used[0];
     used.forEach(function(k){if(sz[k]>sz[big])big=k;if(sz[k]<sz[small])small=k;});
     if(sz[big]-sz[small]<=1)break;
     var bi=used.indexOf(big), si=used.indexOf(small), to=used[bi+(si>bi?1:-1)];
-    var src=(G.filter(function(x){return x.g.k===big;})[0]||{kids:[]}).kids;
+    var src=(G.filter(function(x){return x.g.k===big;})[0]||{kids:[]}).kids.slice().sort(function(a,b){return tierOf(pl,a)-tierOf(pl,b)||a.name.localeCompare(b.name);});
     /* the kid nearest the tier it is moving toward goes first */
     var mv=si>bi?src[src.length-1]:src[0]; if(!mv)break;
-    var kid=T.kids.filter(function(k){return k.id===mv.id;})[0];
-    if(kid.g===to)delete pl.moves[kid.id]; else pl.moves[kid.id]=to;
+    if(B.of[mv.id]===to)delete pl.moves[mv.id]; else pl.moves[mv.id]=to;
     n++;
   }
   return n;
@@ -1220,7 +1310,7 @@ function rotHtml(pl,print){
     h+='<tr><td style="padding:4px;white-space:nowrap;border-bottom:.5px solid #eee">'+(r*mins)+'–'+((r+1)*mins)+' min</td>';
     for(var c=0;c<S;c++){
       var here=GR.filter(function(x,gi){return (gi+r)%S===c;});
-      h+='<td style="padding:4px;border-bottom:.5px solid #eee">'+(here.length?here.map(function(x){return pill(x.g);}).join(' '):'<span style="color:#999">—</span>')+'</td>';
+      h+='<td style="padding:4px;border-bottom:.5px solid #eee">'+(here.length?here.map(function(x){return pill(x.g,x.g.name.replace(/^Group\s+/,''));}).join(' '):'<span style="color:#999">—</span>')+'</td>';
     }
     h+='</tr>';
   }
@@ -1240,7 +1330,7 @@ function teamTab(){
       +'<div class="btns" style="margin:0"><button data-act="tmake" style="background:var(--accent-bg);color:var(--accent-text)">Make team</button>'+(teams().length?'<button data-act="tnew">Cancel</button>':'')+'</div></div>';
   };
   if(!T||LB.tnew){
-    if(!T)h+='<p class="note">Set up your roster once a season: first names and a skill group for each kid. Then mark who is at each practice and CrossIce sorts the groups and the station rotation.</p>';
+    if(!T)h+='<p class="note">Set up your roster once a season: first names and a group for each kid. Then mark who is at each practice and CrossIce sorts the groups and the station rotation.</p>';
     h+=form();
     if(!T){h+=teamNote();return h;}
   }
@@ -1257,11 +1347,12 @@ function teamTab(){
     h+='<div style="border:.5px solid var(--border);border-radius:4px;padding:6px 8px;margin:0 0 8px;background:var(--surface)">';
     T.groups.forEach(function(G,i){
       h+='<div class="lrow" style="gap:6px;margin:3px 0">'+dot(G.col,14)+'<input data-gname="'+G.k+'" value="'+esc(G.name)+'" maxlength="14" style="flex:1;min-width:0;height:28px">'
-        +'<span class="meta" style="flex:none">'+(i===0?'top':'')+'</span>'
+
         +(T.groups.length>1?'<button data-act="gdel" data-v="'+G.k+'" style="flex:none;font-size:12px;color:var(--danger)">Remove</button>':'')+'</div>';
     });
     if(T.groups.length<8)h+='<div class="btns" style="margin:4px 0 0"><button data-act="gadd">+ Add a group</button></div>';
-    h+='<p class="note" style="margin:6px 0 0">Listed top tier first. Kids in a removed group move to the group above it.</p></div>';
+    h+='<div class="lrow" style="gap:6px;margin:8px 0 0;flex-wrap:wrap"><span class="meta">Start over with:</span>'+chipBtn('gpre','n6','Group 1\u20136',false)+chipBtn('gpre','col','White \u00b7 Red \u00b7 Green \u00b7 Blue',false)+'</div>';
+    h+='<p class="note" style="margin:6px 0 0">Kids in a removed group move to the group next to it.</p></div>';
   }
   /* add a kid */
   h+='<div class="lrow" style="gap:6px;margin:8px 0 6px"><input id="kidin" placeholder="First name" maxlength="20" autocomplete="off" style="flex:1;min-width:0">'
@@ -1287,39 +1378,109 @@ function teamNote(){return '<p class="note">First names only. The roster stays o
 /* The plan's link to a team, who is here, and the rotation. */
 function teamBox(pl){
   if(!teams().length)return '';
-  var T=planTeam(pl), h='<div style="border:.5px solid var(--border);border-radius:4px;padding:8px;margin:0 0 10px;background:var(--surface)">';
-  if(!T){
-    h+='<div class="lrow" style="gap:6px;flex-wrap:wrap"><div class="meta" style="flex:1;min-width:0">Which team is this practice for?</div>'
-      +teams().map(function(t){return chipBtn('plteam',t.id,esc(t.name),false);}).join('')+'</div></div>';
+  var TS=planTeams(pl), h='<div style="border:.5px solid var(--border);border-radius:4px;padding:8px;margin:0 0 10px;background:var(--surface)">';
+  if(!TS.length||LB.tpickp){
+    h+='<div class="meta" style="margin:0 0 6px">'+(TS.length?'Teams at this practice — pick one or more':'Which team is this practice for? Pick more than one for a combined practice.')+'</div>'
+      +'<div class="row wr">'+teams().map(function(t){return chipBtn('plteam',t.id,esc(t.name)+' <span style="opacity:.6">'+t.kids.length+'</span>',TS.indexOf(t)>=0);}).join('')+'</div>'
+      +(TS.length?'<div style="margin-top:6px">'+chipBtn('tpickp','','Done',true)+'</div>':'')+'</div>';
     return h;
   }
-  var here=presentKids(pl), GR=groupsToday(pl), gks=goaliesToday(pl);
-  h+='<div class="lrow" style="gap:6px;margin:0 0 6px"><div style="flex:1;min-width:0;font-size:13px;font-weight:500">'+esc(T.name)+' · '+(here.length?here.length+' here':'nobody marked yet')+'</div>'
+  var here=presentKids(pl), all=allKids(pl);
+  h+='<div class="lrow" style="gap:6px;margin:0 0 6px"><div style="flex:1;min-width:0;font-size:13px;font-weight:500">'+TS.map(function(t){return esc(t.name);}).join(' + ')+' · '+(here.length?here.length+' of '+all.length+' here':'nobody marked yet')+'</div>'
     +'<button data-act="attopen" style="flex:none;background:var(--accent-bg);color:var(--accent-text)">Who’s here</button></div>';
+  h+=ngRow(pl);
   if(here.length){
     h+=rotHtml(pl,false);
     if(oneOf(pl))h+='<p class="note" style="margin:4px 0 0">One-section plans run everyone through the drills together, so there is no rotation.</p>';
   }
-  if(teams().length>1)h+='<div style="margin-top:6px">'+chipBtn('plteam','','Change team',false)+'</div>';
+  h+='<div style="margin-top:6px">'+chipBtn('tpickp','',teams().length>1?'Teams…':'Team',false)+'</div>';
   return h+'</div>';
 }
+function ngRow(pl){
+  var N=+pl.ng||0, st=stations(pl).length;
+  return '<div class="lrow" style="gap:4px;margin:0 0 8px;flex-wrap:wrap"><span class="meta" style="margin-right:2px">Groups today</span>'
+    +chipBtn('ngrp','0','Season',!N)+[2,3,4,5,6,7,8].map(function(n){return chipBtn('ngrp',String(n),String(n),N===n);}).join('')
+    +(N>1&&st>1&&N!==st?'<span class="meta" style="width:100%">'+st+' stations in this plan.</span>':'')+'</div>';
+}
 function attScreen(pl){
-  var T=planTeam(pl), h='<button data-act="attback" style="margin-bottom:8px">Back to the plan</button>';
-  if(!T)return h+'<p class="note">This plan has no team yet.</p>';
-  var here=presentKids(pl), gk=gkIds(pl), GR=groupsToday(pl), moved=Object.keys(pl.moves||{}).length;
-  h+='<div style="font-size:16px;font-weight:500">'+esc(T.name)+'</div><div class="meta" style="margin:2px 0 6px">'+esc(pl.name)+' · '+here.length+' of '+T.kids.length+' here</div>';
-  h+='<div class="lrow" style="gap:6px;margin:0 0 8px;flex-wrap:wrap">'+GR.map(function(x){return pill(x.g,x.g.name+' '+x.kids.length);}).join(' ')+(goaliesToday(pl).length?' <span class="meta">🥅 '+goaliesToday(pl).length+'</span>':'')+'</div>';
+  var TS=planTeams(pl), h='<button data-act="attback" style="margin-bottom:8px">Back to the plan</button>';
+  if(!TS.length)return h+'<p class="note">This plan has no team yet.</p>';
+  var here=presentKids(pl), all=allKids(pl), gk=gkIds(pl), B=baseGroups(pl), GR=groupsToday(pl), moved=Object.keys(pl.moves||{}).length;
+  h+='<div style="font-size:16px;font-weight:500">'+TS.map(function(t){return esc(t.name);}).join(' + ')+'</div><div class="meta" style="margin:2px 0 6px">'+esc(pl.name)+' · '+here.length+' of '+all.length+' here</div>';
+  h+=ngRow(pl);
+  h+='<div class="lrow" style="gap:6px;margin:0 0 8px;flex-wrap:wrap">'+GR.map(function(x){return pill(x.g,x.g.name+' · '+x.kids.length);}).join(' ')+(goaliesToday(pl).length?' <span class="meta">🥅 '+goaliesToday(pl).length+'</span>':'')+'</div>';
   h+='<div class="btns" style="margin:0 0 8px">'+chipBtn('attall','','All here',false)+chipBtn('attnone','','Clear',false)+chipBtn('aeven','','Even out groups',false)+(moved?chipBtn('aundo','','Undo moves ('+moved+')',false):'')+'</div>';
-  T.kids.slice().sort(function(a,b){return kidSort(T,a,b);}).forEach(function(k){
-    var on=here.indexOf(k)>=0, tg=todayG(pl,k), mv=tg!==grpOf(T,k.g).k, isG=gk.indexOf(k.id)>=0;
-    h+='<div class="it" style="cursor:default;padding:5px 8px;gap:6px;flex-wrap:wrap'+(on?'':';opacity:.55')+'">'
-      +'<button data-act="att" data-id="'+k.id+'" aria-pressed="'+on+'" style="flex:none;width:34px;height:30px;padding:0;font-size:16px'+(on?';background:#E1F5E8;border-color:#2E9E5B':'')+'">'+(on?'✓':'')+'</button>'
-      +'<div style="flex:1;min-width:80px;font-size:14px;font-weight:500">'+esc(k.name)+(mv?' <span class="meta" style="font-weight:400">today only</span>':'')+'</div>'
-      +'<div style="display:flex;gap:3px;flex:none">'+T.groups.map(function(G){var sel=tg===G.k;
-        return '<button data-act="amove" data-id="'+k.id+'" data-v="'+G.k+'" aria-label="'+esc(G.name)+'" style="width:28px;height:30px;padding:0;display:flex;align-items:center;justify-content:center'+(sel?';border:2px solid var(--accent-text)':'')+'">'+dot(G.col,sel?15:11)+'</button>';}).join('')+'</div>'
-      +'<button data-act="agk" data-id="'+k.id+'" title="Goalie today" style="flex:none;width:34px;height:30px;padding:0;font-size:12px;font-weight:500'+(isG?';background:var(--accent-bg);color:var(--accent-text)':'')+'">G</button></div>';
+  TS.forEach(function(T){
+    if(TS.length>1)h+='<div style="font-size:13px;font-weight:500;margin:10px 0 4px">'+esc(T.name)+' <span class="meta">'+T.kids.filter(function(k){return here.indexOf(k)>=0;}).length+' of '+T.kids.length+'</span></div>';
+    T.kids.slice().sort(function(a,b){return kidSort(T,a,b);}).forEach(function(k){
+      var on=here.indexOf(k)>=0, isG=gk.indexOf(k.id)>=0, tg=todayG(pl,k,B), mv=!!(pl.moves&&pl.moves[k.id]&&pl.moves[k.id]!==B.of[k.id]&&tg===pl.moves[k.id]);
+      h+='<div class="it" style="cursor:default;padding:5px 8px;gap:6px;flex-wrap:wrap'+(on?'':';opacity:.55')+'">'
+        +'<button data-act="att" data-id="'+k.id+'" aria-pressed="'+on+'" style="flex:none;width:34px;height:30px;padding:0;font-size:16px'+(on?';background:#E1F5E8;border-color:#2E9E5B':'')+'">'+(on?'✓':'')+'</button>'
+        +'<div style="flex:1;min-width:80px;font-size:14px;font-weight:500">'+esc(k.name)+(mv?' <span class="meta" style="font-weight:400">moved today</span>':'')+'</div>'
+        +(isG?'':'<div style="display:flex;gap:3px;flex:none;flex-wrap:wrap">'+B.list.map(function(G){var sel=on&&tg===G.k;
+          return '<button data-act="amove" data-id="'+k.id+'" data-v="'+G.k+'" aria-label="'+esc(G.name)+'" style="width:26px;height:30px;padding:0;display:flex;align-items:center;justify-content:center'+(sel?';border:2px solid var(--accent-text)':'')+'">'+dot(G.col,sel?14:10)+'</button>';}).join('')+'</div>')
+        +'<button data-act="agk" data-id="'+k.id+'" title="Goalie today" style="flex:none;width:34px;height:30px;padding:0;font-size:12px;font-weight:500'+(isG?';background:var(--accent-bg);color:var(--accent-text)':'')+'">G</button></div>';
+    });
   });
-  h+='<p class="note">Tap ✓ for each kid at practice. A color here moves a kid for today only; their season group stays as it is. G picks today’s goalie.</p>';
+  h+='<p class="note">Tap ✓ for each kid at practice. Groups today: Season uses each kid’s season group; a number splits everyone here into that many even groups of kids at a similar level. A color moves a kid for today only. G picks today’s goalie.</p>';
+  return h;
+}
+
+/* ---------- drill versions ----------
+   Drills that are the same drill grown harder or easier share a family: fam
+   is the family's key, ver its place (v1, v2...). The library stacks a family
+   into one card; reviews and notes stay with each version. */
+function famOf(f){return f?(DB.drills||[]).filter(function(d){return d.fam===f;}).sort(function(a,b){return (a.ver||0)-(b.ver||0);}):[];}
+function famBase(f){var m=famOf(f);return m[0]||null;}
+function renumber(f){var m=famOf(f);if(m.length<2){m.forEach(function(d){delete d.fam;delete d.ver;});return;}m.forEach(function(d,i){d.ver=i+1;});}
+function curFam(){var d=ctx&&ctx.k==='drill'&&getDrill(ctx.id);return d&&d.fam&&famOf(d.fam).length>1?d:null;}
+function vLine(d){if(!d||!d.fam)return '';var v=d.snap&&d.snap.vnote;
+  return '<div style="font-size:12px;font-weight:500;color:var(--text2);margin:1px 0 0">v'+(d.ver||1)+(v?' '+esc(v):'')+'</div>';}
+/* Turn a filtered list of drills into cards: one per family (the first
+   version that matched stands for it), one per lone drill. */
+function famCards(list){
+  if(LB.flat)return list.map(function(d){return {d:d,m:[d],hit:[d.id]};});
+  var seen={}, out=[];
+  list.forEach(function(d){
+    if(!d.fam){out.push({d:d,m:[d],hit:[d.id]});return;}
+    if(seen[d.fam]){seen[d.fam].hit.push(d.id);if((d.ver||0)<(seen[d.fam].d.ver||0))seen[d.fam].d=d;return;}
+    var m=famOf(d.fam); var c={d:d,m:m.length>1?m:[d],hit:[d.id]}; seen[d.fam]=c; out.push(c);
+  });
+  return out;
+}
+function slotVers(pl,i,c){
+  var d=c&&c.src&&getDrill(c.src); if(!d||!d.fam)return '';
+  var m=famOf(d.fam); if(m.length<2)return '';
+  return '<div style="display:flex;gap:4px;margin-top:3px;flex-wrap:wrap">'+m.map(function(x){var on=x===d;
+    return '<button data-act="vswap" data-i="'+i+'" data-id="'+x.id+'" style="font-size:11px;padding:1px 8px;height:22px'+(on?';background:var(--accent-bg);color:var(--accent-text);border-color:var(--accent-text)':'')+'">v'+(x.ver||1)+'</button>';}).join('')+'</div>';
+}
+function famResults(m){
+  var parts=m.map(function(d){var L=sortedNotes(d.id);return L.length?'v'+(d.ver||1)+' '+rIcon(L[0].r):'';}).filter(Boolean);
+  return parts.length?'<div class="meta" style="color:var(--text)">'+parts.join(' · ')+'</div>':'';
+}
+
+/* ---------- warm-up ----------
+   A practice's warm-up sits apart from the stations: usually the full sheet,
+   everyone together, for the warm-up minutes in the practice times. */
+function wuRow(pl){
+  var w=pl.wu, h='<div class="it" style="cursor:default;margin:0 0 8px;padding:6px 8px;align-items:center">'
+    +'<span class="bd" style="background:#EF9F27;font-size:11px">WU</span>';
+  if(w)h+=tsvg(w.snap,64,38)+'<div class="mid"><div class="nm" style="font-size:13px">'+esc(w.name)+'</div><div class="meta">Warm-up · '+pracT().wu+' min · everyone</div></div>'
+    +'<div style="display:flex;flex-direction:column;gap:4px;flex:none"><button data-act="wpick" style="font-size:12px">'+(LB.wpick?'Close':'Change')+'</button><button data-act="wrm" style="font-size:12px;color:var(--danger)">Remove</button></div>';
+  else h+='<div class="mid"><div class="nm" style="font-size:13px">Warm-up</div><div class="meta">'+pracT().wu+' min, before the stations</div></div><button data-act="wpick" style="flex:none;font-size:13px">'+(LB.wpick?'Close':'Add warm-up')+'</button>';
+  h+='</div>';
+  if(LB.wpick){
+    var all=!!LB.wall, list=(DB.drills||[]).filter(function(d){return all||tagsOf(d).indexOf('warm')>=0;});
+    list=sortDrills(list);
+    h+='<div style="border:.5px solid var(--border);border-radius:4px;padding:6px 8px;margin:-4px 0 10px">'
+      +'<div class="lrow" style="gap:6px;margin:0 0 6px"><span class="meta" style="flex:1">'+(all?'All drills':'Drills tagged Warm-up')+'</span>'+chipBtn('wall','0','Warm-ups',!all)+chipBtn('wall','1','All drills',all)+'</div>';
+    if(!list.length)h+='<p class="note">No drills are tagged Warm-up yet. Tap All drills, or give a drill the Warm-up tag in the library.</p>';
+    famCards(list).slice(0,40).forEach(function(cd){var d=cd.d;
+      h+='<div class="it" data-act="addwu" data-id="'+d.id+'" style="padding:5px 6px">'+tsvg(d.snap,56,33)+'<div class="mid"><div class="nm" style="font-size:13px">'+esc(d.name)+'</div>'+vLine(d)+'</div></div>';
+      if(cd.m.length>1)h+='<div class="lrow" style="gap:4px;margin:-2px 0 4px 8px">'+cd.m.map(function(x){return '<button data-act="addwu" data-id="'+x.id+'" style="font-size:11px;padding:1px 8px;height:22px">v'+(x.ver||1)+'</button>';}).join('')+'</div>';
+    });
+    h+='</div>';
+  }
   return h;
 }
 /* ---------- coach's notes ----------
@@ -1379,6 +1540,7 @@ var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'
 function shortDay(d){var m=/^(\d{4})-(\d\d)-(\d\d)/.exec(d||'');return m?MON[+m[2]-1]+' '+(+m[3]):(d||'');}
 function rIcon(r){return r>0?UP:r<0?DN:'\u2022';}
 /* One line for a drill card: the last result, its note, and the tally. */
+function animTag(d){var n=d&&d.snap&&d.snap.anim&&+d.snap.anim.n;return n>1?'<span style="color:var(--accent-text);white-space:nowrap"> \u00b7 \u25b6 '+n+' frames</span>':'';}
 function noteLine(did){
   var L=sortedNotes(did); if(!L.length)return '';
   var e=L[0], up=L.filter(function(x){return x.r>0;}).length, dn=L.filter(function(x){return x.r<0;}).length;
@@ -1386,22 +1548,25 @@ function noteLine(did){
     +(L.length>1?' <span style="color:var(--text2)">('+UP+up+' '+DN+dn+')</span>':'')+'</div>';
 }
 function tagLine(d){
-  if(!d.tags||!d.tags.length)return '<div class="meta">No tags</div>';
-  return '<div class="meta" style="color:var(--accent-text)">'+esc(d.tags.map(tagName).join(' \u00b7 '))
+  var tg=tagsOf(d);
+  if(!tg.length)return '<div class="meta">No tags'+(myChanged(d)?' <span style="color:var(--text2)">\u00b7 your tags</span>':'')+'</div>';
+  return '<div class="meta" style="color:var(--accent-text)">'+esc(tg.map(tagName).join(' \u00b7 '))+(myChanged(d)?' <span style="color:var(--text2)">\u00b7 your tags</span>':'')
     +(hasLvl(d)?'':' <span style="color:#EF9F27">\u00b7 no level</span>')+'</div>';
 }
 function tagEdit(d){
   var h='<div style="display:flex;flex-wrap:wrap;gap:4px;margin:-2px 0 2px 10px">';
-  TAGS.forEach(function(t){h+=chipBtn('settag',t[0],t[1],(d.tags||[]).indexOf(t[0])>=0,d.id);});
+  var tg=tagsOf(d);
+  if(personal(d))h='<div class="meta" style="margin:0 0 4px 10px;white-space:normal">Club drill: your changes are yours only'+(myChanged(d)?' \u2014 '+'<button data-act="tagreset" data-id="'+d.id+'" style="font-size:12px;padding:1px 8px;height:22px">Back to club tags</button>':', and Back to club tags undoes them.')+'</div>'+h;
+  TAGS.forEach(function(t){h+=chipBtn('settag',t[0],t[1],tg.indexOf(t[0])>=0,d.id);});
   h+='</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px 10px"><span style="font-size:12px;align-self:center;color:var(--text2)">Level:</span>';
-  LEVELS.forEach(function(t){h+=chipBtn('settag',t[0],t[1],(d.tags||[]).indexOf(t[0])>=0,d.id);});
+  LEVELS.forEach(function(t){h+=chipBtn('settag',t[0],t[1],tg.indexOf(t[0])>=0,d.id);});
   h+=chipBtn('tagd','','Done',false,d.id)+'</div>';
   return h;
 }
 
 /* ---------- storage ---------- */
 var DB={drills:[],plans:[],draft:null,src:null}, ctx={k:'draft'};
-function loadDB(){try{var s=localStorage.getItem('hockeyWhiteboardV1');if(s){var o=JSON.parse(s);if(o&&o.drills){DB=o;ADMIN=DB.admin===true;if(DB.cols&&DB.cols.length===2)TEAMC=DB.cols.slice();cleanSamples();brighten();renameSubs();regMerges();fixDrillViews();homeSlots();tidyGroups();repairSlots();repairSections();autoTagAll();}}}catch(e){}}
+function loadDB(){try{var s=localStorage.getItem('hockeyWhiteboardV1');if(s){var o=JSON.parse(s);if(o&&o.drills){DB=o;ADMIN=DB.admin===true;if(DB.cols&&DB.cols.length===2)TEAMC=DB.cols.slice();cleanSamples();brighten();renameSubs();regMerges();fixDrillViews();homeSlots();fixOneLeftovers();tidyGroups();repairSlots();repairSections();autoTagAll();}}}catch(e){}}
 var CMAP={'#185FA5':'#0066FF','#0D5BFF':'#0066FF','#B83A38':'#FF1F1F','#E24B4A':'#FF1F1F','#FF2D1F':'#FF1F1F','#7F3FBF':'#A726FF','#9B1FE8':'#A726FF','#3B8A1A':'#00C244','#06B64A':'#00C244','#5F5E5A':'#3BE819'};
 function brightenSnap(sn){
   if(!sn)return;
@@ -1448,18 +1613,31 @@ function openAdmin(){
 }
 function setAdmin(v){ADMIN=!!v;DB.admin=ADMIN;persist();}
 function persist(){try{localStorage.setItem('hockeyWhiteboardV1',JSON.stringify(DB));}catch(e){}}
-var dDesc='', dKeys=[], dDur=8, dHome=null, dXf=null;
+var dDesc='', dKeys=[], dDur=8, dHome=null, dXf=null, dVn='';
 function snap(){
-  return {mode:mode,sub:sub,desc:dDesc,keys:dKeys.slice(),dur:dDur,home:okHome(dHome,mode,sub),xf:okXf(dXf),
-    lines:lines.map(function(l){return {v:2,type:l.type,color:l.color,step:l.step,arr:l.arr.map(function(p){return [Math.round(p[0]*100)/100,Math.round(p[1]*100)/100];})};}),
-    items:items.map(function(i){return {t:i.t,x:Math.round(i.x*100)/100,y:Math.round(i.y*100)/100,a:Math.round(i.a*10)/10,col:i.col,f:i.f?1:0};})};
+  var an=NF>1; if(an)syncFrame();
+  var r2=function(v){return Math.round(v*100)/100;};
+  var o={mode:mode,sub:sub,desc:dDesc,vnote:dVn||undefined,keys:dKeys.slice(),dur:dDur,home:okHome(dHome,mode,sub),xf:okXf(dXf),
+    lines:lines.map(function(l){var q={v:2,type:l.type,color:l.color,step:l.step,arr:l.arr.map(function(p){return [r2(p[0]),r2(p[1])];})};if(an&&l.fr)q.fr=l.fr;return q;}),
+    items:items.map(function(i){
+      var p0=an?i.pos[0]:[i.x,i.y,i.a];
+      var q={t:i.t,x:r2(p0[0]),y:r2(p0[1]),a:Math.round(p0[2]*10)/10,col:i.col,f:i.f?1:0};
+      if(an)q.fp=i.pos.slice(1).map(function(p){return [r2(p[0]),r2(p[1]),Math.round(p[2]*10)/10];});
+      return q;})};
+  if(an)o.anim={n:NF};
+  return o;
 }
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function loadSnap(s){
   ink.innerHTML='';lines=[];items=[];hist=[];sel=null;
-  dDesc=typeof s.desc==='string'?s.desc:'';dKeys=Array.isArray(s.keys)?s.keys.slice():[];dDur=+s.dur>0?+s.dur:8;dHome=okHome(s.home,views[s.mode]?s.mode:'full',s.sub);dXf=okXf(s.xf);
-  s.lines.forEach(function(l){var arr=l.arr.map(function(p){return [p[0],p[1]];});if(!l.v&&l.type!=='pass'&&l.type!=='shot'&&arr.length>4)arr=smooth(arr);var o={type:l.type,color:l.color,step:l.step,arr:arr,sel:false,g:null};lines.push(o);redraw(o);});
-  s.items.forEach(function(i){items.push({id:nid++,t:i.t,x:i.x,y:i.y,a:i.a,col:i.col,f:i.f?1:0});});
+  dDesc=typeof s.desc==='string'?s.desc:'';dVn=typeof s.vnote==='string'?s.vnote:'';dKeys=Array.isArray(s.keys)?s.keys.slice():[];dDur=+s.dur>0?+s.dur:8;dHome=okHome(s.home,views[s.mode]?s.mode:'full',s.sub);dXf=okXf(s.xf);
+  s.lines.forEach(function(l){var arr=l.arr.map(function(p){return [p[0],p[1]];});if(!l.v&&l.type!=='pass'&&l.type!=='shot'&&arr.length>4)arr=smooth(arr);var o={type:l.type,color:l.color,step:l.step,arr:arr,sel:false,g:null,fr:0};lines.push(o);});
+  NF=(s.anim&&+s.anim.n>1)?Math.min(FMAX,+s.anim.n):1; CF=0; animOn=NF>1; stopPlay(true);
+  lines.forEach(function(o,k){var l=s.lines[k]; o.fr=(NF>1&&+l.fr>0)?Math.min(NF-1,+l.fr|0):0; redraw(o);});
+  s.items.forEach(function(i){var it={id:nid++,t:i.t,x:i.x,y:i.y,a:i.a,col:i.col,f:i.f?1:0};
+    if(NF>1){it.pos=[[i.x,i.y,i.a]];for(var k=1;k<NF;k++){var q=Array.isArray(i.fp)&&i.fp[k-1];it.pos.push(q?[+q[0],+q[1],+q[2]||0]:it.pos[k-1].slice());}}
+    items.push(it);});
+  drawFbar();
   mode=views[s.mode]?s.mode:'full'; sub=views[mode][s.sub]?s.sub:Object.keys(views[mode])[0];
   paint();render();ui();drawPins();
 }
@@ -1508,7 +1686,12 @@ function slotHolding(pl){
   }
   return -1;
 }
+function noteCtx(){
+  var c=ctx.k==='draft'?null:{k:ctx.k,id:ctx.id,p:ctx.p,i:ctx.i};
+  if(JSON.stringify(c)!==JSON.stringify(DB.ctx||null)){DB.ctx=c;persist();}
+}
 function setStatus(){
+  noteCtx();
   if(Date.now()<statHold)return;
   var pl=ctx.k==='slot'?getPlan(ctx.p):null;
   var cd=ctx.k==='drill'?getDrill(ctx.id):null;
@@ -1654,7 +1837,7 @@ document.getElementById('cust').onchange=function(){color=this.value;ui();closeA
 document.getElementById('undo').onclick=function(){var a=hist.pop();if(a){a.undo();dirty();}closeAll();};
 document.getElementById('clear').onclick=function(){
   if(!clearArmed){clearArmed=true;document.getElementById('clearTxt').textContent='Tap again to clear';return;}
-  ink.innerHTML='';lines=[];items=[];hist=[];sel=null;render();dirty();closeAll();
+  ink.innerHTML='';lines=[];items=[];hist=[];sel=null;NF=1;CF=0;animOn=false;stopPlay(true);drawFbar();render();dirty();closeAll();
 };
 function drawLogos(){
   var pk=logoPicks();
@@ -1688,8 +1871,10 @@ document.getElementById('logoGrid').addEventListener('click',function(e){
   statusMsg('Rink logos updated');
 });
 document.getElementById('mNew').onclick=function(){
-  saveNow();ctx={k:'draft'};DB.src=null;DB.draft=null;dDesc='';dKeys=[];dDur=8;dHome=null;dXf=null;pinned=false;
-  ink.innerHTML='';lines=[];items=[];hist=[];sel=null;mode='full';sub='Whole sheet';paint();dirty();closeAll();ui();drawPins();
+  saveNow();ctx={k:'draft'};DB.src=null;DB.draft=null;dDesc='';dVn='';dKeys=[];dDur=8;dHome=null;dXf=null;pinned=false;
+  ink.innerHTML='';lines=[];items=[];hist=[];sel=null;mode='full';sub='Whole sheet';
+  NF=1;CF=0;animOn=false;stopPlay(true);drawFbar();noteCtx();
+  paint();dirty();closeAll();ui();drawPins();
 };
 
 /* ---------- icon drawer ---------- */
@@ -1869,7 +2054,7 @@ function selectAllInView(){
   var v=(mode!=='full'&&views[mode]&&views[mode][sub])?views[mode][sub]:[0,0,200,85], n=0;
   items.forEach(function(i){i.sl=inRect(v,i.x,i.y);if(i.sl)n++;});
   lines.forEach(function(l){
-    var m=lineMid(l), on=inRect(v,m[0],m[1]);
+    var m=lineMid(l), on=inRect(v,m[0],m[1])&&(NF<2||(l.fr||0)===CF);
     if(l.sel!==on){l.sel=on;redraw(l);}
     if(on)n++;
   });
@@ -1900,6 +2085,7 @@ function render(){
     }
     layer.appendChild(g);
   });
+  lines.forEach(frameVis);
 }
 function removeIcon(id){
   var it=byId(id);if(!it)return;var idx=items.indexOf(it);
@@ -1966,10 +2152,10 @@ function build(l){
   g.appendChild(el('path',Object.assign({},base,{d:h})));
   return g;
 }
-function redraw(l){var ng=build(l);if(l.g&&l.g.parentNode)ink.replaceChild(ng,l.g);else ink.appendChild(ng);l.g=ng;}
+function redraw(l){var ng=build(l);if(l.g&&l.g.parentNode)ink.replaceChild(ng,l.g);else ink.appendChild(ng);l.g=ng;frameVis(l);}
 function deselect(){lines.forEach(function(l){if(l.sel){l.sel=false;redraw(l);}});}
 function hit(p){
-  for(var i=lines.length-1;i>=0;i--){var a=lines[i].arr,st=Math.max(1,Math.round(0.4/lines[i].step));for(var j=0;j<a.length;j+=st)if(dist(a[j],p)<3)return lines[i];}
+  for(var i=lines.length-1;i>=0;i--){if(NF>1&&(lines[i].fr||0)!==CF)continue;var a=lines[i].arr,st=Math.max(1,Math.round(0.4/lines[i].step));for(var j=0;j<a.length;j+=st)if(dist(a[j],p)<3)return lines[i];}
   return null;
 }
 function pt(e){var q=svg.createSVGPoint();q.x=e.clientX;q.y=e.clientY;var r=q.matrixTransform(ink.getScreenCTM().inverse());return [r.x,r.y];}
@@ -1982,6 +2168,7 @@ function removeLine(l){
 function straight(){return ptype==='pass'||ptype==='shot';}
 
 svg.addEventListener('pointerdown',function(e){
+  if(playing){stopPlay();return;}
   if(e.pointerType==='pen')penSeen=true;
   if(e.pointerType==='touch'&&penSeen)return;
   if(act!==null)return;
@@ -2076,7 +2263,7 @@ function up(e){
       else if(raw.length>2)arr=resample(smooth(resample(raw,0.8)),step);
     }
     if(arr&&arr.length>(ptype==='pen'?1:3)){
-      var l={type:ptype,color:(ptype==='pen'?PEN:color),arr:arr,step:step,sel:false,g:null};
+      var l={type:ptype,color:(ptype==='pen'?PEN:color),arr:arr,step:step,sel:false,g:null,fr:CF};
       lines.push(l);redraw(l);
       hist.push({undo:function(){var k=lines.indexOf(l);if(k>=0)lines.splice(k,1);if(l.g&&l.g.parentNode)ink.removeChild(l.g);}});
       dirty();
@@ -2106,7 +2293,7 @@ function up(e){
         var r=[bx0,by0,bx1-bx0,by1-by0],bn=0;
         items.forEach(function(i){i.sl=inRect(r,i.x,i.y);if(i.sl)bn++;});
         lines.forEach(function(l){
-          var all=l.arr.every(function(q){return inRect(r,q[0],q[1]);});
+          var all=(NF<2||(l.fr||0)===CF)&&l.arr.every(function(q){return inRect(r,q[0],q[1]);});
           if(l.sel!==all){l.sel=all;redraw(l);}
           if(all)bn++;
         });
@@ -2368,10 +2555,11 @@ function renderLib(){
       h+='</div>';
     }
     h+=teamBox(pl);
+    h+=wuRow(pl);
     h+='<div class="lrow" style="align-items:flex-start">'+planSvg(pl)+'<div style="flex:1;min-width:0">';
     CL.forEach(function(i,n){
       var c=pl.slots[i];
-      h+='<div class="it'+(LB.slot!==null&&ownerOf(pl,LB.slot)===i?' on':'')+'" data-act="slot" data-i="'+i+'" style="margin-top:'+(n?'4':'0')+'px;padding:6px 8px"><span class="bd" style="font-size:'+(cellNums(pl,i).length>1?'10':'12')+'px">'+cellNums(pl,i).join('+')+'</span><div class="mid"><div class="nm" style="font-size:13px"'+(c?' data-act="rename" data-k="s" data-id="'+pl.id+'" data-i="'+i+'"':'')+'>'+(c?esc(c.name):'Empty')+'</div>'+(c?'<div class="meta">'+slotMin(pl)+' min · '+(c.mod?'Edited in this plan':'Copy of saved drill')+'</div>'+(c.snap.desc?'<div class="meta" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+esc(c.snap.desc)+'</div>':''):'')+'</div></div>';
+      h+='<div class="it'+(LB.slot!==null&&ownerOf(pl,LB.slot)===i?' on':'')+'" data-act="slot" data-i="'+i+'" style="margin-top:'+(n?'4':'0')+'px;padding:6px 8px"><span class="bd" style="font-size:'+(cellNums(pl,i).length>1?'10':'12')+'px">'+cellNums(pl,i).join('+')+'</span><div class="mid"><div class="nm" style="font-size:13px"'+(c?' data-act="rename" data-k="s" data-id="'+pl.id+'" data-i="'+i+'"':'')+'>'+(c?esc(c.name):'Empty')+'</div>'+(c?'<div class="meta">'+slotMin(pl)+' min · '+(c.mod?'Edited in this plan':'Copy of saved drill')+'</div>'+slotVers(pl,i,c)+(c.snap.desc?'<div class="meta" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+esc(c.snap.desc)+'</div>':''):'')+'</div></div>';
     });
     h+='</div></div>';
     if(LB.slot!==null){
@@ -2405,7 +2593,10 @@ function renderLib(){
             h+=tagBar();
           }
           var PF=filtDrills(), PP=pageInfo(PF.length);
-          PF.slice(PP.from,PP.to).forEach(function(d){h+='<div class="it" data-act="addd" data-id="'+d.id+'">'+tsvg(d.snap,64,38)+'<div class="mid"><div class="nm">'+(d.fav?'\u2605 ':'')+esc(d.name)+(d.core?'':' <span style="font-size:11px;color:var(--text2);font-weight:400">\u00b7 mine</span>')+'</div><div class="meta">'+(+d.snap.dur||8)+' min'+tagTxt(d)+'</div>'+noteLine(d.id)+'</div></div>';});
+          var PFC=famCards(PF); PP=pageInfo(PFC.length);
+          PFC.slice(PP.from,PP.to).forEach(function(cd){var d=cd.d;
+            if(cd.m.length>1)h+='<div class="lrow" style="gap:4px;margin:6px 0 -2px;flex-wrap:wrap"><span class="meta">'+esc(famBase(d.fam).name)+':</span>'+cd.m.map(function(x){return '<button data-act="addd" data-id="'+x.id+'" style="font-size:12px;padding:2px 9px">v'+(x.ver||1)+(x.snap.vnote?' \u00b7 '+esc(x.snap.vnote):'')+'</button>';}).join('')+'</div>';
+            h+='<div class="it" data-act="addd" data-id="'+d.id+'">'+tsvg(d.snap,64,38)+'<div class="mid"><div class="nm">'+(d.fav?'\u2605 ':'')+esc(d.name)+(d.core?'':' <span style="font-size:11px;color:var(--text2);font-weight:400">\u00b7 mine</span>')+'</div><div class="meta">'+(+d.snap.dur||8)+' min'+tagTxt(d)+'</div>'+vLine(d)+noteLine(d.id)+'</div></div>';});
           h+=pagerHtml(PP);
         }
       } else {
@@ -2428,12 +2619,13 @@ function renderLib(){
         ?'<p class="note">Drills you make show up here, kept apart from the club drills. Draw one on the whiteboard and choose Save drill in the \u2026 menu, or open a club drill with Edit as new and save your own version.</p>'
         :'<p class="note">No club drills on this device yet. They arrive with the app when it is installed from the web.</p>';
       else h+=tagBar();
-      var FL=filtDrills(), PI=pageInfo(FL.length);
+      var FL=filtDrills(), FC=famCards(FL), PI=pageInfo(FC.length);
       if(SL.length){
         h+='<div class="lrow" style="margin:0 0 6px;gap:6px"><div class="meta" style="flex:1;min-width:0">'
-          +(FL.length?'Showing '+(PI.from+1)+'\u2013'+PI.to+' of '+FL.length+' drills'+(FL.length!==SL.length?' ('+SL.length+' in all)':''):'Showing 0 of '+SL.length+' drills')+'</div>'
+          +(FC.length?'Showing '+(PI.from+1)+'\u2013'+PI.to+' of '+FC.length+' drills'+(FL.length!==SL.length?' ('+famCards(SL).length+' in all)':''):'Showing 0 of '+famCards(SL).length+' drills')+'</div>'
           +SORTS.map(function(sv){return chipBtn('sort',sv[0],sv[1],(LB.sort||'new')===sv[0]);}).join('')
           +chipBtn('pickon','',LB.pickOn?'Done':'Select',!!LB.pickOn)+'</div>';
+        if(SL.some(function(d){return d.fam;}))h+='<div class="lrow" style="gap:6px;margin:0 0 6px"><div class="meta" style="flex:1;min-width:0">Versions</div>'+chipBtn('vflat','0','Stacked',!LB.flat)+chipBtn('vflat','1','Every version',!!LB.flat)+'</div>';
         if(SL.length>PERS[0])
           h+='<div class="lrow" style="margin:0 0 8px;gap:6px"><div class="meta" style="flex:1;min-width:0">Drills per page</div>'
             +PERS.map(function(n){return chipBtn('per',String(n),String(n),PI.per===n);}).join('')+'</div>';
@@ -2445,10 +2637,11 @@ function renderLib(){
           if(np){
             h+='<div class="meta" style="margin:0 0 3px">Tap a tag to add it to all '+np+'. Tap again to take it off all of them.</div>';
             h+='<div style="display:flex;flex-wrap:wrap;gap:4px">';
+            if(np>1)h+='<div class="lrow" style="gap:6px;margin:0 0 6px"><div class="meta" style="flex:1;min-width:0">Same drill, grown harder or easier?</div>'+chipBtn('blink','','Link '+np+' as versions',false)+'</div>';
             if(ADMIN)h+='<div class="lrow" style="gap:6px;margin:0 0 6px"><div class="meta" style="flex:1;min-width:0">Admin:</div>'
               +(MINE?chipBtn('bcore','1','Make all '+np+' core',false):chipBtn('bcore','0','Move all '+np+' to My drills',false))+'</div>';
             ALLTAGS.forEach(function(t){
-              var all=(LB.bsel||[]).every(function(pid){var dd=getDrill(pid);return dd&&(dd.tags||[]).indexOf(t[0])>=0;});
+              var all=(LB.bsel||[]).every(function(pid){var dd=getDrill(pid);return dd&&tagsOf(dd).indexOf(t[0])>=0;});
               h+=chipBtn('btag',t[0],esc(t[1]),all);
             });
             h+='</div>';
@@ -2457,13 +2650,29 @@ function renderLib(){
         }
         if(!FL.length)h+='<p class="note">Nothing matches. Tap Clear to see them all again.</p>';
       }
-      FL.slice(PI.from,PI.to).forEach(function(d){
-        var u=usedIn(d.id);
-        h+='<div class="it" style="cursor:default">'
-          +(LB.pickOn?('<button data-act="bsel" data-id="'+d.id+'" aria-label="Select this drill" style="flex:none;font-size:15px;line-height:1;padding:3px 7px'+((LB.bsel||[]).indexOf(d.id)>=0?';background:var(--accent-bg);color:var(--accent-text)':'')+'">'+((LB.bsel||[]).indexOf(d.id)>=0?'\u2611':'\u2610')+'</button>'):'')
-          +tsvg(d.snap,64,38)+'<div class="mid"><div style="display:flex;align-items:center;gap:6px"><button data-act="fav" data-id="'+d.id+'" aria-label="Favorite" style="flex:none;font-size:15px;line-height:1;padding:3px 7px'+(d.fav?';color:#EF9F27':'')+'">'+(d.fav?'\u2605':'\u2606')+'</button><div class="nm"'+(canEdit(d)?' data-act="rename" data-k="d" data-id="'+d.id+'"':'')+'>'+esc(d.name)+'</div></div><div class="meta">'+(+d.snap.dur||8)+' min'+(u?' · in '+u+' plan'+(u===1?'':'s'):'')+'</div>'+((d.snap.keys&&d.snap.keys.length)?'<div class="meta">'+esc(d.snap.keys.join(' · '))+'</div>':'<div class="meta" style="color:#EF9F27">No key points yet</div>')+tagLine(d)+noteLine(d.id)+(d.snap.desc?'<div class="meta" style="color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+esc(d.snap.desc)+'</div>':'')+'</div><div style="display:flex;flex-direction:column;gap:4px;flex:none">'+'<button data-act="tagd" data-id="'+d.id+'" style="font-size:12px">Tags</button>'+(canEdit(d)?'<button data-act="editd" data-id="'+d.id+'" style="font-size:13px">Edit</button>':'')+'<button data-act="opend" data-id="'+d.id+'" style="font-size:13px">Edit as new</button>'+(canEdit(d)?'<button data-act="deld" data-id="'+d.id+'" style="font-size:13px;color:var(--danger)">'+(LB.del===d.id?'Tap to confirm':'Delete')+'</button>':'')+(ADMIN?'<button data-act="core" data-id="'+d.id+'" style="font-size:12px">'+(d.core?'Core \u2713':'Make core')+'</button>':'')+'</div></div>';
-        if(LB.tagd===d.id)h+=tagEdit(d);
+      FC.slice(PI.from,PI.to).forEach(function(cd){
+        var d=cd.d;
+        if(cd.m.length<2){h+=drillRow(d);if(LB.tagd===d.id)h+=tagEdit(d);return;}
+        var open=!!(LB.vopen&&LB.vopen[d.fam]);
+        h+='<div style="border:.5px solid var(--border);border-left:3px solid var(--accent-text);border-radius:4px;margin:6px 0;padding:0 0 4px">';
+        h+=drillRow(d); if(LB.tagd===d.id)h+=tagEdit(d);
+        h+='<div class="lrow" style="gap:6px;padding:0 8px;flex-wrap:wrap"><button data-act="vopen" data-v="'+esc(d.fam)+'" style="font-size:12px">'+(open?'\u25be ':'\u25b8 ')+cd.m.length+' versions</button>'
+          +'<span class="meta">'+cd.m.map(function(x){var hit=cd.hit.indexOf(x.id)>=0;return '<span style="'+(x===d?'font-weight:600;color:var(--text)':'')+(hit||!cd.hit.length?'':';opacity:.5')+'">v'+(x.ver||1)+'</span>';}).join(' ')+'</span>'
+          +famResults(cd.m)+'</div>';
+        if(open){
+          cd.m.forEach(function(x,k){
+            if(x===d)return;
+            h+='<div style="margin:4px 0 0 14px">'+drillRow(x);
+            if(LB.tagd===x.id)h+=tagEdit(x);
+            h+='</div>';
+          });
+          var canFam=ADMIN||cd.m.every(function(x){return !x.core;});
+          if(canFam)h+='<div class="lrow" style="gap:4px;padding:4px 8px 0;flex-wrap:wrap"><span class="meta">Order:</span>'+cd.m.map(function(x,k){return k?chipBtn('vup',x.id,'v'+(x.ver||1)+' \u2191',false):'';}).join('')
+            +'<span style="flex:1"></span>'+cd.m.map(function(x){return chipBtn('vunl',x.id,'Unlink v'+(x.ver||1),false);}).join('')+'</div>';
+        }
+        h+='</div>';
       });
+
       h+=pagerHtml(PI);
       h+='<div class="btns"><button data-act="impf">Import file</button><button data-act="exp">Export file</button><button data-act="bkup" style="background:var(--accent-bg);color:var(--accent-text)">Back up to Drive</button></div>'
         +(ADMIN?'<div class="btns" style="margin-top:4px"><button data-act="expclub">Export club drills (for drills.json)</button></div>':'')+'<input type="file" id="fi" accept=".json,.txt,application/json,text/plain" style="display:none">';
@@ -2565,7 +2774,7 @@ libIn.addEventListener('click',function(e){
   else if(a==='tpick'){DB.curTeam=t.dataset.v;LB.gedit=false;persist();}
   else if(a==='tdel'){var TD=curTeam();
     if(TD&&LB.tdel===TD.id){DB.teams=teams().filter(function(x){return x!==TD;});
-      DB.plans.forEach(function(p){if(p.teamId===TD.id){delete p.teamId;delete p.att;delete p.moves;delete p.gk;}});
+      DB.plans.forEach(function(p){var ids=planTeams(p).map(function(x){return x.id;});if(ids.indexOf(TD.id)>=0){p.teamIds=ids.filter(function(x){return x!==TD.id;});delete p.teamId;if(!p.teamIds.length){delete p.att;delete p.moves;delete p.gk;}}});
       DB.curTeam=null;LB.tdel=null;persist();}
     else if(TD)LB.tdel=TD.id;}
   else if(a==='tseason'){var TS=curTeam(); if(TS){
@@ -2576,8 +2785,13 @@ libIn.addEventListener('click',function(e){
     LB.msg='Started '+nt2.season+' with the same kids and groups. Re-sort them as they move up; last season is still here.';}}
   else if(a==='gedit'){LB.gedit=!LB.gedit;}
   else if(a==='gadd'){var TG=curTeam(); if(TG){
-    var pool=GRP0.concat(GRPX).filter(function(g){return !TG.groups.some(function(x){return x.k===g[0];});});
+    var pool=GRPN.concat(GRP0).concat(GRPX).filter(function(g){return !TG.groups.some(function(x){return x.k===g[0];});});
     if(pool.length){TG.groups.push({k:pool[0][0],name:pool[0][1],col:pool[0][2]});persist();}}}
+  else if(a==='gpre'){var TP2=curTeam(); if(TP2){
+    var set=(t.dataset.v==='col'?GRP0:GRP6).map(function(g){return {k:g[0],name:g[1],col:g[2]};});
+    /* keep each kid's tier: the top group stays top, the bottom stays bottom */
+    TP2.kids.forEach(function(k){var i0=TP2.groups.indexOf(grpOf(TP2,k.g)), f=TP2.groups.length>1?i0/(TP2.groups.length-1):0;k.g=set[Math.round(f*(set.length-1))].k;});
+    TP2.groups=set; persist(); LB.msg='Groups reset. Kids kept the same order.';}}
   else if(a==='gdel'){var TG2=curTeam(); if(TG2&&TG2.groups.length>1){
     var gi=TG2.groups.findIndex(function(x){return x.k===t.dataset.v;}), up=TG2.groups[gi>0?gi-1:1];
     TG2.kids.forEach(function(k){if(k.g===t.dataset.v)k.g=up.k;});
@@ -2589,16 +2803,22 @@ libIn.addEventListener('click',function(e){
     if(LB.kdel===id){TK3.kids=TK3.kids.filter(function(k){return k.id!==id;});LB.kdel=null;persist();} else LB.kdel=id;}}
   else if(a==='pnames'){DB.printNames=(DB.printNames===false);persist();}
   else if(a==='plteam'){
-    if(!t.dataset.v){delete pl.teamId;}
-    else{var TP=getTeam(t.dataset.v); if(TP){pl.teamId=TP.id;pl.team=TP.name;DB.curTeam=TP.id;}}
+    var ids=planTeams(pl).map(function(x){return x.id;}), tv=t.dataset.v, ix=ids.indexOf(tv);
+    if(ix>=0)ids.splice(ix,1); else if(getTeam(tv))ids.push(tv);
+    pl.teamIds=ids; delete pl.teamId;
+    pl.team=planTeams(pl).map(function(x){return x.name;}).join(' + ');
+    if(ids.length===1&&!planTeams(pl).length)LB.tpickp=false;
+    if(ix<0&&ids.length===1)LB.tpickp=false;
     persist();}
+  else if(a==='tpickp'){LB.tpickp=!LB.tpickp;}
+  else if(a==='ngrp'){var nv=+t.dataset.v; if(nv!==(+pl.ng||0)){pl.ng=nv||undefined; if(!nv)delete pl.ng; pl.moves={}; persist();}}
   else if(a==='attopen'){LB.scr='att';lib.scrollTop=0;}
   else if(a==='attback'){LB.scr='plan';}
   else if(a==='att'){pl.att=pl.att||[];var ai=pl.att.indexOf(id);if(ai<0)pl.att.push(id);else pl.att.splice(ai,1);persist();}
-  else if(a==='attall'){var TA=planTeam(pl);if(TA){pl.att=TA.kids.map(function(k){return k.id;});persist();}}
+  else if(a==='attall'){pl.att=allKids(pl).map(function(k){return k.id;});persist();}
   else if(a==='attnone'){pl.att=[];persist();}
-  else if(a==='amove'){var TM=planTeam(pl),km=TM&&TM.kids.filter(function(k){return k.id===id;})[0];
-    if(km){pl.moves=pl.moves||{}; if(km.g===t.dataset.v)delete pl.moves[id]; else pl.moves[id]=t.dataset.v;
+  else if(a==='amove'){var km=allKids(pl).filter(function(k){return k.id===id;})[0];
+    if(km){pl.moves=pl.moves||{}; if(baseGroups(pl).of[id]===t.dataset.v)delete pl.moves[id]; else pl.moves[id]=t.dataset.v;
       if(pl.att&&pl.att.indexOf(id)<0)pl.att.push(id); persist();}}
   else if(a==='agk'){var g0=gkIds(pl).slice(), gi2=g0.indexOf(id); if(gi2<0)g0.push(id); else g0.splice(gi2,1); pl.gk=g0;
     pl.att=pl.att||[]; if(pl.att.indexOf(id)<0)pl.att.push(id); persist();}
@@ -2606,6 +2826,44 @@ libIn.addEventListener('click',function(e){
   else if(a==='aundo'){pl.moves={};persist();LB.msg='Everyone is back in their season group.';}
   else if(a==='ptime'){LB.ptime=!LB.ptime;}
   else if(a==='rotauto'){delete pl.rotMin;persist();}
+  else if(a==='vswap'){var si=+t.dataset.i, sd=getDrill(id); if(pl&&sd&&pl.slots[si]){var Av=cellView(pl,si);
+    pl.slots[si]={src:sd.id,name:sd.name,snap:fitSnap(clone(sd.snap),Av[0],Av[1]),mod:false};persist();
+    var ln2=sortedNotes(sd.id)[0]; LB.msg='Now running v'+(sd.ver||1)+(ln2?' \u00b7 last time '+shortDay(ln2.d)+': '+rIcon(ln2.r)+(ln2.t?' '+ln2.t:''):'');}}
+  else if(a==='wpick'){LB.wpick=!LB.wpick;LB.picker=false;}
+  else if(a==='wall'){LB.wall=t.dataset.v==='1';}
+  else if(a==='addwu'){var wd=getDrill(id); if(wd&&pl){pl.wu={src:wd.id,name:wd.name,snap:clone(wd.snap)};LB.wpick=false;persist();
+    var lw=sortedNotes(wd.id)[0]; if(lw)LB.msg='Last time, '+shortDay(lw.d)+': '+rIcon(lw.r)+(lw.t?' '+lw.t:'');}}
+  else if(a==='wrm'){if(pl){delete pl.wu;persist();}}
+  else if(a==='vflat'){LB.flat=t.dataset.v==='1';}
+  else if(a==='vopen'){LB.vopen=LB.vopen||{};LB.vopen[t.dataset.v]=!LB.vopen[t.dataset.v];}
+  else if(a==='vadd'){
+    var vs=getDrill(id); if(!vs)return;
+    var fam=vs.fam||('f'+uid());
+    if(!vs.fam){vs.fam=fam;vs.ver=1;}
+    var mem=famOf(fam), base=mem[0]||vs, nv=mem.length+1;
+    var nm=base.name.replace(/\s+v\d+$/i,'')+' v'+nv, k2=2; while(nameTaken(nm))nm=base.name+' v'+nv+' ('+(k2++)+')';
+    var sn2=clone(vs.snap); delete sn2.vnote;
+    var nd={id:uid(),name:nm.slice(0,60),saved:stamp(),core:ADMIN?!!vs.core:false,tags:tagsOf(vs).slice(),fav:false,snap:sn2,fam:fam,ver:nv};
+    DB.drills.unshift(nd); persist();
+    ctx={k:'drill',id:nd.id}; loadSnap(clone(nd.snap)); setStatus();
+    document.getElementById('status').textContent='Editing v'+nv+' of “'+base.name+'” — change it, then add a version note under (i)';
+    lib.style.display='none'; return;}
+  else if(a==='vup'){var vu=getDrill(t.dataset.v||id); if(vu&&vu.fam&&(ADMIN||!vu.core)){var mm=famOf(vu.fam),ix=mm.indexOf(vu); if(ix>0){mm[ix-1].ver=ix+1;vu.ver=ix;} renumber(vu.fam);persist();}}
+  else if(a==='vunl'){var vl=getDrill(t.dataset.v||id); if(vl&&vl.fam){
+    if(vl.core&&!ADMIN){LB.err='Club drill versions are set by the club admin.';renderLib();return;}
+    var f0=vl.fam; delete vl.fam; delete vl.ver; renumber(f0); persist(); LB.msg='“'+vl.name+'” is a drill of its own again.';}}
+  else if(a==='blink'){
+    var sel=(LB.bsel||[]).map(getDrill).filter(Boolean);
+    if(sel.length<2){LB.err='Tick two or more drills first.';renderLib();return;}
+    if(!ADMIN&&sel.some(function(d){return d.core;})){LB.err='Club drills are linked by the club admin. Use + Version on a club drill to add your own version of it.';renderLib();return;}
+    var tf=sel[0].fam||('f'+uid()), order=famOf(tf).filter(function(d){return sel.indexOf(d)<0;});
+    if(sel[0].fam)order=famOf(tf).filter(function(d){return d===sel[0]||sel.indexOf(d)<0;});
+    sel.forEach(function(d){if(order.indexOf(d)<0)order.push(d);});
+    var olds={}; sel.forEach(function(d){if(d.fam&&d.fam!==tf)olds[d.fam]=1;});
+    order.forEach(function(d,k){d.fam=tf;d.ver=k+1;});
+    Object.keys(olds).forEach(renumber);
+    LB.bsel=[];LB.pickOn=false;LB.vopen=LB.vopen||{};LB.vopen[tf]=true;persist();
+    LB.msg='Linked as v1–v'+order.length+' of “'+order[0].name+'”, in the order you ticked them. Use the arrows to reorder.';}
   else if(a==='psort'){LB.psort=t.dataset.v;}
   else if(a==='review'){LB.scr='review';LB.picker=false;LB.saveAs=false;lib.scrollTop=0;}
   else if(a==='rvback'){LB.scr='plan';}
@@ -2631,26 +2889,27 @@ libIn.addEventListener('click',function(e){
   }
   else if(a==='pg'){LB.pg=+t.dataset.v||0;LB.tagd=null;lib.scrollTop=0;}
   else if(a==='per'){var np0=+t.dataset.v; if(PERS.indexOf(np0)>=0){var top0=(LB.pg||0)*perPage();DB.per=np0;LB.pg=Math.floor(top0/np0);persist();}}
-  else if(a==='pickpage'){var fl0=filtDrills(), pi0=pageInfo(fl0.length);
+  else if(a==='pickpage'){var fl0=filtDrills();
     LB.bsel=(LB.bsel||[]).slice();
-    fl0.slice(pi0.from,pi0.to).forEach(function(d){if(LB.bsel.indexOf(d.id)<0)LB.bsel.push(d.id);});}
+    var fc0=famCards(fl0), pc=fc0.slice(pageInfo(fc0.length).from,pageInfo(fc0.length).to);
+    pc.forEach(function(cd){cd.hit.forEach(function(x){if(LB.bsel.indexOf(x)<0)LB.bsel.push(x);});});}
   else if(a==='pickall'){LB.bsel=filtDrills().map(function(d){return d.id;});}
   else if(a==='picknone'){LB.bsel=[];}
   else if(a==='btag'){
     var bk=t.dataset.v, ids=LB.bsel||[];
-    var all=ids.every(function(pid){var dd=getDrill(pid);return dd&&(dd.tags||[]).indexOf(bk)>=0;});
+    var all=ids.every(function(pid){var dd=getDrill(pid);return dd&&tagsOf(dd).indexOf(bk)>=0;});
     var n=0;
     ids.forEach(function(pid){
       var dd=getDrill(pid); if(!dd)return;
-      dd.tags=Array.isArray(dd.tags)?dd.tags:[];
-      var at=dd.tags.indexOf(bk);
-      if(all){if(at>=0){dd.tags.splice(at,1);n++;}}
-      else if(at<0){dd.tags.push(bk);n++;}
+      var at=tagsOf(dd).indexOf(bk);
+      if(all){if(at>=0){setTag(dd,bk,false);n++;}}
+      else if(at<0){setTag(dd,bk,true);n++;}
     });
     persist();
     LB.msg=(all?'Took ':'Added ')+tagName(bk)+(all?' off ':' to ')+n+' drill'+(n===1?'':'s')+'.';
   }
-  else if(a==='settag'){var td=getDrill(id);if(td){td.tags=Array.isArray(td.tags)?td.tags:[];var ti=td.tags.indexOf(t.dataset.v);if(ti<0)td.tags.push(t.dataset.v);else td.tags.splice(ti,1);persist();}}
+  else if(a==='settag'){var td=getDrill(id);if(td){setTag(td,t.dataset.v,tagsOf(td).indexOf(t.dataset.v)<0);persist();}}
+  else if(a==='tagreset'){var tr=getDrill(id);if(tr){delete tr.my;persist();LB.msg='\u201c'+tr.name+'\u201d is back to the club\u2019s tags.';}}
   else if(a==='openplan'){LB.scr='plan';LB.plan=id;LB.slot=null;LB.picker=false;LB.saveAs=false;}
   else if(a==='newplan'){var lk=t.dataset.v||'sixth', lone=null;
     if(lk.indexOf('one:')===0){lk=lk.slice(4);
@@ -2659,7 +2918,11 @@ libIn.addEventListener('click',function(e){
     DB.plans.unshift(np);persist();LB.scr='plan';LB.plan=np.id;LB.slot=null;}
   else if(a==='setone'){
     var ov=t.dataset.v;
-    if(!ov){pl.one=null;LB.msg='Back to one drill per section.';}
+    if(!ov){pl.one=null;
+      /* Each drill goes back to its own section; they were all sitting on
+         the shared one. */
+      cellsOf(pl).forEach(function(i){var c=pl.slots[i]; if(c){var cv=cellView(pl,i); fitSnap(c.snap,cv[0],cv[1]); c.mod=true;}});
+      LB.msg='Back to one drill per section.';}
     else{
       var LO=layoutOf(pl);
       pl.one=(ov==='on')?((LO.keys.indexOf(DB.onesec||'')>=0)?DB.onesec:LO.keys[0]):ov;
@@ -2831,7 +3094,7 @@ libIn.addEventListener('click',function(e){
   else if(a==='core'){var cd=getDrill(id);if(ADMIN&&cd){cd.core=!cd.core;persist();}}
   else if(a==='editd'){var ed=getDrill(id);if(!canEdit(ed)){LB.err='That is a core drill. Use Edit as new to make your own copy.';renderLib();return;}ctx={k:'drill',id:ed.id};loadSnap(clone(ed.snap));setStatus();lib.style.display='none';return;}
   else if(a==='deld'){if(!canEdit(getDrill(id))){LB.err='That is a core drill and cannot be deleted here.';renderLib();return;}
-    if(LB.del===id){DB.drills=DB.drills.filter(function(d){return d.id!==id;});if(DB.notes)delete DB.notes[id];if(ctx.k==='drill'&&ctx.id===id)ctx={k:'draft'};LB.del=null;persist();}else LB.del=id;}
+    if(LB.del===id){var df=getDrill(id)&&getDrill(id).fam;DB.drills=DB.drills.filter(function(d){return d.id!==id;});if(df)renumber(df);if(DB.notes)delete DB.notes[id];if(ctx.k==='drill'&&ctx.id===id)ctx={k:'draft'};LB.del=null;persist();}else LB.del=id;}
   else if(a==='opend'){
     var dd=getDrill(id);ctx={k:'draft'};DB.src=dd.name;DB.draft=clone(dd.snap);persist();loadSnap(clone(dd.snap));setStatus();
     document.getElementById('status').textContent='Editing a copy of “'+dd.name+'”';lib.style.display='none';return;
@@ -2845,7 +3108,7 @@ function addKid(){
   else if(T.kids.some(function(k){return k.name.toLowerCase()===nm.toLowerCase();})){
     var ex=T.kids.filter(function(k){return k.name.toLowerCase()===nm.toLowerCase();})[0].name;
     LB.terr='There is already '+(/^[aeiou]/i.test(ex)?'an ':'a ')+ex+'. Add a last initial, like '+ex+' B.';}
-  else{T.kids.push({id:uid(),name:nm,g:T.groups[Math.min(1,T.groups.length-1)].k});persist();}
+  else{T.kids.push({id:uid(),name:nm,g:T.groups[Math.floor((T.groups.length-1)/2)].k});persist();}
   renderLib();
   var e2=document.getElementById('kidin'); if(e2){if(LB.terr)e2.value=nm; e2.focus();}
 }
@@ -2877,16 +3140,16 @@ function exportText(){
   var notes=[];
   (DB.drills||[]).forEach(function(d){notesOf(d.id).forEach(function(e){notes.push({drill:d.name,pn:e.pn,d:e.d,r:e.r,t:e.t,at:e.at});});});
   return JSON.stringify({app:'hockey-whiteboard',v:1,subv:SUBV,seed:Date.now(),
-    drills:DB.drills.map(function(d){return {name:d.name,saved:d.saved,core:!!d.core,tags:d.tags||[],fav:!!d.fav,snap:d.snap};}),
+    drills:DB.drills.map(function(d){return {name:d.name,saved:d.saved,core:!!d.core,tags:d.tags||[],my:myChanged(d)?d.my:undefined,fav:!!d.fav,fam:d.fam||undefined,ver:d.ver||undefined,snap:d.snap};}),
     teams:teams(),curTeam:DB.curTeam||null,printNames:DB.printNames!==false,
-    plans:DB.plans.map(function(p){return {teamId:p.teamId||undefined,att:p.att||undefined,moves:p.moves||undefined,gk:p.gk||undefined,rotMin:p.rotMin||undefined,name:p.name,date:p.date||'',team:p.team||'',focus:p.focus||'',equip:p.equip||'',rnote:p.rnote||'',rvAt:p.rvAt||'',layout:p.layout||'',slots:p.slots.map(function(c){return c?{name:c.name,mod:!!c.mod,snap:c.snap,rv:c.rv||undefined}:null;})};}),
+    plans:DB.plans.map(function(p){return {wu:p.wu?{name:p.wu.name,snap:p.wu.snap}:undefined,teamIds:planTeams(p).length?planTeams(p).map(function(x){return x.id;}):undefined,ng:p.ng||undefined,att:p.att||undefined,moves:p.moves||undefined,gk:p.gk||undefined,rotMin:p.rotMin||undefined,name:p.name,date:p.date||'',team:p.team||'',focus:p.focus||'',equip:p.equip||'',rnote:p.rnote||'',rvAt:p.rvAt||'',layout:p.layout||'',slots:p.slots.map(function(c){return c?{name:c.name,mod:!!c.mod,snap:c.snap,rv:c.rv||undefined}:null;})};}),
     notes:notes});
 }
 /* The file that becomes drills.json on GitHub: club drills only. No plans,
    no notes, no favorites - nothing about a team or its players. */
 function exportClub(){
   return JSON.stringify({app:'hockey-whiteboard',v:1,subv:SUBV,seed:Date.now(),
-    drills:DB.drills.filter(function(d){return d.core;}).map(function(d){return {name:d.name,saved:d.saved,core:true,tags:d.tags||[],fav:false,snap:d.snap};})});
+    drills:DB.drills.filter(function(d){return d.core;}).map(function(d){var cf=d.fam&&famOf(d.fam).filter(function(x){return x.core;}).length>1;return {name:d.name,saved:d.saved,core:true,tags:d.tags||[],fav:false,fam:cf?d.fam:undefined,ver:cf?d.ver:undefined,snap:d.snap};})});
 }
 function saveFile(name,data,ok,fail){
   var get=(window.claude&&window.claude.use)?window.claude.use('downloads'):Promise.resolve(null);
@@ -2909,7 +3172,7 @@ function bkItems(){
   var out={};
   (DB.drills||[]).forEach(function(d){
     if(d.core&&!ADMIN)return;
-    out['d'+d.id]=hashStr(JSON.stringify([d.name,d.tags||[],!!d.fav,!!d.core,d.snap]));
+    out['d'+d.id]=hashStr(JSON.stringify([d.name,d.tags||[],d.my||null,!!d.fav,!!d.core,d.snap]));
   });
   (DB.plans||[]).forEach(function(p){out['p'+p.id]=hashStr(JSON.stringify(p));});
   teams().forEach(function(T){out['t'+T.id]=hashStr(JSON.stringify(T));});
@@ -3154,12 +3417,16 @@ var LT=['skate','back','puck','pass','shot','pen'];
 function cleanSnap(sn){
   var c={mode:views[sn.mode]?sn.mode:'full',sub:sn.sub,lines:[],items:[]};
   if(!views[c.mode][c.sub])c.sub=Object.keys(views[c.mode])[0];
-  sn.lines.forEach(function(l){if(l&&LT.indexOf(l.type)>=0&&Array.isArray(l.arr)&&l.arr.length>1)c.lines.push({v:l.v,type:l.type,color:String(l.color||'#7F3FBF'),step:+l.step||0.4,arr:l.arr.map(function(p){return [+p[0],+p[1]];})});});
+  sn.lines.forEach(function(l){if(l&&LT.indexOf(l.type)>=0&&Array.isArray(l.arr)&&l.arr.length>1)c.lines.push({v:l.v,type:l.type,color:String(l.color||'#7F3FBF'),step:+l.step||0.4,arr:l.arr.map(function(p){return [+p[0],+p[1]];}),fr:(+l.fr>0?Math.min(FMAX-1,+l.fr|0):undefined)});});
+  if(sn.anim&&+sn.anim.n>1)c.anim={n:Math.min(FMAX,+sn.anim.n|0)};
   c.desc=typeof sn.desc==='string'?sn.desc.slice(0,4000):'';
+  if(typeof sn.vnote==='string'&&sn.vnote.trim())c.vnote=sn.vnote.trim().slice(0,60);
   c.keys=Array.isArray(sn.keys)?sn.keys.slice(0,8).map(function(k){return String(k).slice(0,120);}):[];
   c.dur=+sn.dur>0?Math.min(120,+sn.dur):8;
   c.home=okHome(sn.home,c.mode,c.sub);c.xf=okXf(sn.xf);
-  sn.items.forEach(function(i){if(i&&T[i.t])c.items.push({t:i.t,x:+i.x||0,y:+i.y||0,a:+i.a||0,col:i.col||null,f:i.f?1:0});});
+  sn.items.forEach(function(i){if(i&&T[i.t]){var q={t:i.t,x:+i.x||0,y:+i.y||0,a:+i.a||0,col:i.col||null,f:i.f?1:0};
+    if(c.anim&&Array.isArray(i.fp))q.fp=i.fp.slice(0,FMAX-1).map(function(p){return [+p[0]||0,+p[1]||0,+p[2]||0];});
+    c.items.push(q);}});
   return c;
 }
 function importText(t){
@@ -3171,9 +3438,12 @@ function importText(t){
     /* Restoring a backup onto the same device: an identical drill is skipped
        rather than copied as "(2)". */
     var same=(DB.drills||[]).filter(function(x){return x.name===name;})[0];
-    if(same&&JSON.stringify(same.snap)===JSON.stringify(fixIncoming(cleanSnap(clone(d.snap)),o&&o.subv))){sk++;return;}
+    if(same&&JSON.stringify(same.snap)===JSON.stringify(fixIncoming(cleanSnap(clone(d.snap)),o&&o.subv))){if(d.fam&&!same.fam){same.fam=String(d.fam).slice(0,40);same.ver=+d.ver||1;}sk++;return;}
     while(nameTaken(name)){name=base+' ('+k+')';k++;}
-    DB.drills.unshift({id:uid(),name:name,saved:d.saved||stamp(),core:!!d.core,tags:okTags(d.tags),fav:!!d.fav,snap:stableSnap(fixIncoming(cleanSnap(d.snap),o&&o.subv))});n++;
+    var nd={id:uid(),name:name,saved:d.saved||stamp(),core:!!d.core,tags:okTags(d.tags),fav:!!d.fav,
+      my:(d.core&&d.my&&(Array.isArray(d.my.add)||Array.isArray(d.my.rm)))?{add:okTags(d.my.add||[]),rm:okTags(d.my.rm||[])}:undefined,snap:stableSnap(fixIncoming(cleanSnap(d.snap),o&&o.subv))};
+    if(d.fam&&typeof d.fam==='string'){nd.fam=d.fam.slice(0,40);nd.ver=+d.ver||1;}
+    DB.drills.unshift(nd);n++;
   });
   pls.forEach(function(p){
     if(!p||!Array.isArray(p.slots))return;
@@ -3183,9 +3453,11 @@ function importText(t){
     var key=pkey({date:p.date,slots:sl});
     if((DB.plans||[]).some(function(q){return q.name===pname&&pkey(q)===key;})){sk++;return;}
     var np={id:uid(),name:pname,slots:sl};
+    if(p.wu&&p.wu.snap&&Array.isArray(p.wu.snap.lines)&&Array.isArray(p.wu.snap.items))np.wu={src:null,name:String(p.wu.name||'Warm-up').slice(0,60),snap:fixIncoming(cleanSnap(p.wu.snap),o&&o.subv)};
     ['date','team','focus','equip','rnote','rvAt'].forEach(function(f){if(p[f])np[f]=String(p[f]).slice(0,600);});
     if(p.layout&&PLANL[p.layout])np.layout=p.layout;
-    if(p.teamId)np.teamId=String(p.teamId);
+    if(Array.isArray(p.teamIds))np.teamIds=p.teamIds.map(String); else if(p.teamId)np.teamIds=[String(p.teamId)];
+    if(+p.ng>1)np.ng=Math.min(8,+p.ng|0);
     if(Array.isArray(p.att))np.att=p.att.map(String);
     if(Array.isArray(p.gk))np.gk=p.gk.map(String);
     if(p.moves&&typeof p.moves==='object')np.moves=JSON.parse(JSON.stringify(p.moves));
@@ -3309,6 +3581,7 @@ function infoHTML(){
       +'<textarea id="iD" style="width:100%;height:84px;padding:6px" placeholder="Setup, how the drill runs, progression">'+esc(dDesc)+'</textarea>'
       +'<label class="cap" style="text-align:left;display:block;margin:7px 0 2px">Key points, one per line</label>'
       +'<textarea id="iK" style="width:100%;height:60px;padding:6px" placeholder="Head up&#10;Tight turns&#10;Support the puck">'+esc(dKeys.join('\n'))+'</textarea>'
+      +(curFam()?'<label class="cap" style="text-align:left;display:block;margin:7px 0 2px">Version note, shown under the name (v'+curFam().ver+')</label><input id="iV" maxlength="60" value="'+esc(dVn)+'" placeholder="adds pucks" style="width:100%">':'')
       +'<label class="cap" style="text-align:left;display:block;margin:7px 0 2px">Minutes</label>'
       +'<input id="iM" type="number" min="1" max="120" value="'+dDur+'" style="width:84px">'
       +'<div class="btns"><button data-i="save">Save</button><button data-i="cancel">Cancel</button></div>';
@@ -3339,6 +3612,7 @@ infoEl.addEventListener('click',function(e){
     dDesc=(document.getElementById('iD').value||'').slice(0,4000);
     dKeys=(document.getElementById('iK').value||'').split('\n').map(function(k){return k.trim();}).filter(Boolean).slice(0,8);
     var m=+document.getElementById('iM').value;dDur=m>0?Math.min(120,m):8;
+    var iv=document.getElementById('iV'); if(iv)dVn=String(iv.value||'').trim().slice(0,60);
     infoEdit=false;saveNow();ui();drawPins();infoEl.innerHTML=infoHTML();
   }
 });
@@ -3376,7 +3650,20 @@ function bigSvg(sn,maxw,maxh){
   if(curC()&&cInside(v))o+='<use href="#cmkU"/><use href="#lgc" transform="'+cXf(rp)+'" opacity="0.45"/><use href="#cmk"/>';
   sn.items.forEach(function(i){o+='<g transform="'+itemXf(i,wr)+'"'+(i.col?' style="color:'+i.col+'"':'')+'><use href="#'+T[i.t].s+'" width="56" height="56"/>'+(T[i.t].l?'<text x="0" y="'+(4*S)+'" text-anchor="middle" font-size="'+((T[i.t].l.length>1||T[i.t].s==='gk'?8.8:9.6)*S)+'" font-weight="500" fill="'+labelInk(i.col)+'" font-family="sans-serif" transform="rotate('+(-wr)+') scale('+(1/S)+')">'+T[i.t].l+'</text>':'')+'</g>';});
   sn.lines.forEach(function(l){try{o+=build({type:l.type,color:l.color,step:l.step||0.4,arr:l.arr,sel:false}).outerHTML;}catch(e){}});
+  /* An animated drill prints as one diagram: starting spots plus every line,
+     each line numbered with the step it happens in. */
+  if(sn.anim&&sn.anim.n>1)sn.lines.forEach(function(l){
+    if(!l.arr||l.arr.length<2||l.type==='pen')return;
+    var p=l.arr[Math.min(l.arr.length-1,Math.round(l.arr.length*0.5))];
+    o+='<g transform="translate('+p[0]+' '+p[1]+') rotate('+(-wr)+')"><circle r="1.7" fill="#fff" stroke="'+(l.color||'#333')+'" stroke-width="0.3"/><text y="0.75" text-anchor="middle" font-size="2.2" font-weight="600" fill="#15140F">'+((+l.fr||0)+1)+'</text></g>';
+  });
   return o+(rp?'</g>':'')+'</svg>';
+}
+function drillRow(d){
+  var u=usedIn(d.id);
+  return '<div class="it" style="cursor:default">'
+          +(LB.pickOn?('<button data-act="bsel" data-id="'+d.id+'" aria-label="Select this drill" style="flex:none;font-size:15px;line-height:1;padding:3px 7px'+((LB.bsel||[]).indexOf(d.id)>=0?';background:var(--accent-bg);color:var(--accent-text)':'')+'">'+((LB.bsel||[]).indexOf(d.id)>=0?'\u2611':'\u2610')+'</button>'):'')
+          +tsvg(d.snap,64,38)+'<div class="mid"><div style="display:flex;align-items:center;gap:6px"><button data-act="fav" data-id="'+d.id+'" aria-label="Favorite" style="flex:none;font-size:15px;line-height:1;padding:3px 7px'+(d.fav?';color:#EF9F27':'')+'">'+(d.fav?'\u2605':'\u2606')+'</button><div class="nm"'+(canEdit(d)?' data-act="rename" data-k="d" data-id="'+d.id+'"':'')+'>'+esc(d.name)+'</div></div>'+vLine(d)+'<div class="meta">'+(+d.snap.dur||8)+' min'+(u?' · in '+u+' plan'+(u===1?'':'s'):'')+'</div>'+((d.snap.keys&&d.snap.keys.length)?'<div class="meta">'+esc(d.snap.keys.join(' · '))+'</div>':'<div class="meta" style="color:#EF9F27">No key points yet</div>')+tagLine(d).replace(/<\/div>$/,animTag(d)+'</div>')+noteLine(d.id)+(d.snap.desc?'<div class="meta" style="color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+esc(d.snap.desc)+'</div>':'')+'</div><div style="display:flex;flex-direction:column;gap:4px;flex:none">'+'<button data-act="tagd" data-id="'+d.id+'" style="font-size:12px">Tags</button>'+(canEdit(d)?'<button data-act="editd" data-id="'+d.id+'" style="font-size:13px">Edit</button>':'')+'<button data-act="opend" data-id="'+d.id+'" style="font-size:13px">Edit as new</button><button data-act="vadd" data-id="'+d.id+'" style="font-size:12px">+ Version</button>'+(canEdit(d)?'<button data-act="deld" data-id="'+d.id+'" style="font-size:13px;color:var(--danger)">'+(LB.del===d.id?'Tap to confirm':'Delete')+'</button>':'')+(ADMIN?'<button data-act="core" data-id="'+d.id+'" style="font-size:12px">'+(d.core?'Core \u2713':'Make core')+'</button>':'')+'</div></div>';
 }
 function drillBlk(name,sn,label,maxw){
   var k=Array.isArray(sn.keys)?sn.keys:[],d=sn.desc||'',W=maxw||PRW;
@@ -3402,11 +3689,12 @@ function planHdr(pl){
   if(t)left+='<div><b>Team</b>: '+esc(t)+'</div>';
   return '<div id="phdr"><div>'+left+'</div><img src="'+HDRLOGO+'" alt=""></div>';
 }
+var MISSION='For youth hockey, by youth hockey. Free, for the love of the game.';
 function planFtr(pl){
   var e=(pl&&pl.equip)||'', f=(pl&&pl.focus)||'', o='';
   if(e)o+='<div><b>Equipment</b>: '+esc(e)+'</div>';
   if(f)o+='<div><b>Focus</b>: '+esc(f)+'</div>';
-  return o?('<div id="pftr">'+o+'</div>'):'';
+  return '<div id="pftr"><div>'+o+'</div><div class="pmis">'+esc(MISSION)+'</div></div>';
 }
 function todayStr(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 
@@ -3463,8 +3751,15 @@ function printPlan(pl,onFail){
      assistant coaches. */
   if(planTeam(pl)&&presentKids(pl).length)
     h+='<div class="pblk"><h1>'+esc(pl.name)+'</h1><div class="ph">Groups'+(stations(pl).length>1?' and station rotation \u00b7 switch every '+rotMin(pl)+' min':'')+'</div><div style="margin-top:10px">'+rotHtml(pl,true)+'</div></div>';
+  var headDone=cover;
+  if(pl.wu&&pl.wu.snap){
+    var wsn=clone(pl.wu.snap); wsn.dur=pracT().wu;
+    var wb=drillBlk(pl.wu.name,wsn,'Warm-up');
+    if(!headDone){wb=wb.replace('<div class="pblk">','<div class="pblk"><div class="ptitle">'+head+'</div>');headDone=true;}
+    h+=wb;
+  }
   for(var k=0;k<cells.length;k+=2){
-    var first=(!cover&&k===0);
+    var first=(!headDone&&k===0);
     h+='<div class="pblk">'+(first?('<div class="ptitle">'+head+'</div>'):'');
     [cells[k],cells[k+1]].forEach(function(i){
       if(i===undefined)return;
@@ -3551,10 +3846,16 @@ function fitSnap(sn,m,su){
   var B=views[m]&&views[m][su];
   if(!B||!views[sn.mode]||!views[sn.mode][sn.sub])return sn;
   var home=okHome(sn.home,sn.mode,sn.sub);
-  var r=moveGeom(sn.lines,sn.items,sn.xf,home,B);
+  /* An animated drill's later frames move with it: they ride along as extra
+     icons so the whole animation is fitted, mirrored and placed as one. */
+  var ext=[];
+  sn.items.forEach(function(i,k){(Array.isArray(i.fp)?i.fp:[]).forEach(function(p,j){ext.push({t:i.t,x:p[0],y:p[1],a:p[2],f:i.f,_k:k,_j:j});});});
+  var r=moveGeom(sn.lines,sn.items.concat(ext),sn.xf,home,B);
   if(r){
+    var n0=sn.items.length;
     sn.lines.forEach(function(l,k){l.arr=r.lines[k];});
     sn.items.forEach(function(i,k){i.x=r.items[k].x;i.y=r.items[k].y;i.a=r.items[k].a;i.f=r.items[k].f;});
+    ext.forEach(function(e,m){var q=r.items[n0+m];sn.items[e._k].fp[e._j]=[q.x,q.y,q.a];});
     sn.xf=r.xf;
   }
   sn.home=home; sn.mode=m; sn.sub=su; return sn;
@@ -3580,12 +3881,20 @@ document.getElementById('mvgo').onclick=function(){
   var B=views[mode][sub];hideMv();
   if(!B)return;
   dHome=okHome(dHome,mode,sub);
-  var r=moveGeom(lines,items,dXf,dHome,B);
+  if(NF>1)syncFrame();
+  var ext=[];
+  if(NF>1)items.forEach(function(i,k){i.pos.forEach(function(p,j){if(j!==CF)ext.push({t:i.t,x:p[0],y:p[1],a:p[2],f:i.f,_k:k,_j:j});});});
+  var r=moveGeom(lines,items.concat(ext),dXf,dHome,B);
   if(!r)return;
   var oldL=lines.map(function(l){return l.arr;}), oldI=items.map(function(i){return [i.x,i.y,i.a,i.f];}), oldX=dXf;
+  var oldP=items.map(function(i){return i.pos?JSON.parse(JSON.stringify(i.pos)):null;});
   lines.forEach(function(l,k){l.arr=r.lines[k];redraw(l);});
   items.forEach(function(i,k){i.x=r.items[k].x;i.y=r.items[k].y;i.a=r.items[k].a;i.f=r.items[k].f;});
+  var n0=items.length;
+  ext.forEach(function(e,m){var q=r.items[n0+m];items[e._k].pos[e._j]=[q.x,q.y,q.a];});
+  if(NF>1)syncFrame();
   dXf=r.xf;
+  hist.push({undo:function(){items.forEach(function(i,k){if(oldP[k])i.pos=oldP[k];});}});
   hist.push({undo:function(){
     dXf=oldX;
     lines.forEach(function(l,k){if(oldL[k]){l.arr=oldL[k];redraw(l);}});
@@ -3593,6 +3902,284 @@ document.getElementById('mvgo').onclick=function(){
     render();
   }});
   render();dirty();
+};
+
+/* ---------- animation ----------
+   A drill can have up to 12 frames. Frame 1 is the drill as drawn; each
+   frame after it says where every icon is at that step. Lines belong to the
+   frame they were drawn in. Playing slides each icon from one frame to the
+   next, along a line drawn for it when there is one, so a skater follows
+   his skating arrow and the puck follows the pass.
+   Printouts and thumbnails show the starting positions with every line, which
+   is how a drill diagram has always been drawn. */
+function syncFrame(){
+  if(playing)return;
+  items.forEach(function(i){
+    if(!Array.isArray(i.pos))i.pos=[];
+    for(var k=0;k<NF;k++)if(!i.pos[k])i.pos[k]=[i.x,i.y,i.a];
+    i.pos.length=NF;
+    var old=i.pos[CF], nw=[i.x,i.y,i.a];
+    if(Math.abs(old[0]-nw[0])>0.01||Math.abs(old[1]-nw[1])>0.01||Math.abs(old[2]-nw[2])>0.01){
+      /* A change carries to the frames where the icon still sat where it was:
+         forward for players and pucks (until a frame where you placed them
+         somewhere else), and to every frame for nets, cones and the like,
+         which stay put for the whole drill. */
+      var still=!movers(i.t)&&i.t!=='puck';
+      for(var k=0;k<NF;k++){
+        if(k===CF||(!still&&k<CF))continue;
+        var q=i.pos[k];
+        if(Math.abs(q[0]-old[0])<0.01&&Math.abs(q[1]-old[1])<0.01&&Math.abs(q[2]-old[2])<0.01)i.pos[k]=nw.slice();
+      }
+    }
+    i.pos[CF]=nw;
+  });
+}
+function frameVis(l){
+  if(!l||!l.g)return;
+  if(NF<2&&!playing){l.g.style.display='';l.g.style.opacity='';return;}
+  var f=l.fr||0, c=playing?playing.k:CF;
+  l.g.style.display=f>c?'none':'';
+  l.g.style.opacity=f<c?'0.22':'';
+}
+function showFrame(k){
+  syncFrame(); CF=Math.max(0,Math.min(NF-1,k));
+  items.forEach(function(i){var p=i.pos[CF];i.x=p[0];i.y=p[1];i.a=p[2];i.sl=false;});
+  hist=[]; sel=null; deselect(); fDel=false;
+  render(); drawFbar();
+}
+function movers(t){return (T[t]&&T[t].p)||t==='CO';}
+var PATHT=['skate','back','puck','pass','shot'];
+/* + frame: a copy of this one, then everything that has a line drawn from it
+   in this frame moves to the end of that line. */
+/* Which lines an icon can travel: players skate skating, backward and
+   puck-carrying lines; a puck travels pass and shot lines. */
+function lineOk(it,l){
+  if(PATHT.indexOf(l.type)<0)return false;
+  if(it.t==='puck')return l.type==='pass'||l.type==='shot';
+  return movers(it.t)&&(l.type==='skate'||l.type==='back'||l.type==='puck');
+}
+function lEnds(l){return [l.arr[0],l.arr[l.arr.length-1]];}
+function dd(p,q){return Math.hypot(p[0]-q[0],p[1]-q[1]);}
+/* The line, or chain of lines end to end, that took an icon from where it was
+   in one frame to where it is in the next. Lines can be drawn in any frame -
+   a coach may draw the whole drill in frame 1. */
+function routeFor(it,k){
+  var a=it.pos[k], b=it.pos[k+1];
+  if(dd(a,b)<0.3)return null;
+  var L=lines.filter(function(l){return lineOk(it,l);});
+  var best=null, bs=1e9;
+  L.forEach(function(l){var e=lEnds(l), sc=dd(e[0],a)+dd(e[1],b)-((l.fr||0)===k?2:0);
+    if(dd(e[0],a)<10&&dd(e[1],b)<10&&sc<bs){bs=sc;best=[l];}});
+  if(best)return best;
+  /* Dragged on past more than one line in a single frame: follow them in turn. */
+  var q=L.filter(function(l){return dd(lEnds(l)[0],a)<10;}).map(function(l){return [l];});
+  for(var depth=1;depth<5&&q.length;depth++){
+    var nq=[];
+    q.forEach(function(ch){
+      var end=lEnds(ch[ch.length-1])[1];
+      if(dd(end,b)<10){var sc2=ch.length*3+dd(end,b);if(sc2<bs){bs=sc2;best=ch;}return;}
+      L.forEach(function(l){if(ch.indexOf(l)<0&&dd(lEnds(l)[0],end)<8)nq.push(ch.concat([l]));});
+    });
+    if(best)return best;
+    q=nq.slice(0,60);
+  }
+  return null;
+}
+function usedLines(it,upto){var u=[];for(var k=0;k<upto;k++){var r=routeFor(it,k);if(r)u=u.concat(r);}return u;}
+/* + frame: a copy of this one, then each player moves to the end of the next
+   line that starts where he is, and a puck to the end of the next pass. */
+function addFrame(){
+  if(NF>=FMAX){statusMsg('That is the most frames a drill can have ('+FMAX+').');return;}
+  syncFrame();
+  var used=items.map(function(it){return usedLines(it,CF);});
+  items.forEach(function(i){i.pos.splice(CF+1,0,i.pos[CF].slice());});
+  lines.forEach(function(l){if((l.fr||0)>CF)l.fr++;});
+  NF++; animOn=true;
+  var R=8, n=0, claimed=[], moved={};
+  var pick=function(filter){
+    var pairs=[];
+    items.forEach(function(it,ix){
+      if(moved[it.id]||!filter(it))return;
+      lines.forEach(function(l){
+        if(!lineOk(it,l)||claimed.indexOf(l)>=0||used[ix].indexOf(l)>=0)return;
+        var d=dd(lEnds(l)[0],it.pos[CF]); if(d<R)pairs.push([it,l,d+((l.fr||0)===CF?0:0.5)]);
+      });
+    });
+    pairs.sort(function(x,y){return x[2]-y[2];});
+    var got=[];
+    pairs.forEach(function(pr){
+      var it=pr[0],l=pr[1]; if(moved[it.id]||claimed.indexOf(l)>=0)return;
+      var e=lEnds(l), off=[it.pos[CF][0]-e[0][0],it.pos[CF][1]-e[0][1]];
+      it.pos[CF+1]=[clamp(e[1][0]+off[0],0,200),clamp(e[1][1]+off[1],0,85),it.pos[CF][2]];
+      moved[it.id]=1; claimed.push(l); n++; got.push(pr);
+    });
+    return got;
+  };
+  /* players first; a carrier takes the puck on his stick with him */
+  pick(function(it){return movers(it.t);}).forEach(function(pr){
+    var pl=pr[0], l=pr[1]; if(l.type!=='puck')return;
+    var bp=null,bd=8;
+    items.forEach(function(i){if(i.t!=='puck'||moved[i.id])return;var d=dd(i.pos[CF],pl.pos[CF]);if(d<bd){bd=d;bp=i;}});
+    if(bp){var o=[bp.pos[CF][0]-pl.pos[CF][0],bp.pos[CF][1]-pl.pos[CF][1]];
+      bp.pos[CF+1]=[clamp(pl.pos[CF+1][0]+o[0],0,200),clamp(pl.pos[CF+1][1]+o[1],0,85),bp.pos[CF][2]];moved[bp.id]=1;n++;}
+  });
+  /* then passes and shots */
+  pick(function(it){return it.t==='puck';});
+  showFrame(CF+1);
+  statusMsg('Frame '+(CF+1)+(n?' · '+n+' icon'+(n===1?'':'s')+' moved along their lines':' · move icons to where they go next'));
+  dirty();
+}
+function delFrame(){
+  if(NF<2)return;
+  if(!fDel){fDel=true;drawFbar();return;}
+  syncFrame();
+  var gone=CF;
+  items.forEach(function(i){i.pos.splice(gone,1);});
+  lines=lines.filter(function(l){if((l.fr||0)===gone&&gone>0){if(l.g&&l.g.parentNode)ink.removeChild(l.g);return false;}return true;});
+  lines.forEach(function(l){if((l.fr||0)>gone)l.fr--;});
+  NF--; CF=Math.min(gone>0?gone-1:0,NF-1);
+  items.forEach(function(i){var p=i.pos[CF];i.x=p[0];i.y=p[1];i.a=p[2];});
+  fDel=false; hist=[];
+  if(NF<2){items.forEach(function(i){delete i.pos;});}
+  render(); drawFbar(); dirty();
+  statusMsg('Frame removed');
+}
+/* ---------- playback ---------- */
+function pathFor(i,k){
+  var r=routeFor(i,k); if(!r)return null;
+  var arr=[];
+  r.forEach(function(l){
+    var a2=l.arr;
+    /* A puck-carrying line is drawn as a squiggle; the carrier skates its
+       centerline, lightly smoothed so a wobbly finger does not show. Skating
+       lines are followed exactly as drawn. */
+    if(l.type==='puck'&&a2.length>6){
+      var sm=resample(a2,1.5); for(var q=0;q<2;q++)sm=smooth(sm);
+      a2=[l.arr[0]].concat(sm.slice(1,-1)).concat([l.arr[l.arr.length-1]]);
+    }
+    arr=arr.concat(a2);
+  });
+  var cum=[0];
+  for(var j=1;j<arr.length;j++)cum.push(cum[j-1]+Math.hypot(arr[j][0]-arr[j-1][0],arr[j][1]-arr[j-1][1]));
+  return {arr:arr,cum:cum,len:cum[cum.length-1]||1,s0:arr[0],e0:arr[arr.length-1],carry:r.some(function(l){return l.type==='puck';})};
+}
+function alongPath(P,t){
+  var d=t*P.len, j=1; while(j<P.cum.length-1&&P.cum[j]<d)j++;
+  var seg=(P.cum[j]-P.cum[j-1])||1, u=(d-P.cum[j-1])/seg;
+  return [P.arr[j-1][0]+(P.arr[j][0]-P.arr[j-1][0])*u, P.arr[j-1][1]+(P.arr[j][1]-P.arr[j-1][1])*u];
+}
+function ease(t){return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
+function lerpA(a,b,t){var d=((b-a)%360+540)%360-180;return a+d*t;}
+var PSPD=[[0.5,'½×'],[1,'1×'],[2,'2×']];
+function play(){
+  if(playing){stopPlay();return;}
+  if(NF<2)return;
+  syncFrame(); closeAll();
+  var back=CF, spd=+(DB.aspd||1), D=1500/spd, hold=500/spd;
+  var paths=items.map(function(i){var a=[];for(var k=0;k<NF-1;k++)a.push(pathFor(i,k));return a;});
+  /* A puck that starts and ends a step on a player's stick, while that player
+     skates a puck-carrying line, is carried: it rides with him. */
+  var carry=items.map(function(i){var a=[];for(var k=0;k<NF-1;k++){var c=null;
+    if(i.t==='puck'){var bd=8;items.forEach(function(j,n){if(!movers(j.t))return;var P=paths[n][k];if(!P||!P.carry)return;
+      var d0=Math.hypot(i.pos[k][0]-j.pos[k][0],i.pos[k][1]-j.pos[k][1]),d1=Math.hypot(i.pos[k+1][0]-j.pos[k+1][0],i.pos[k+1][1]-j.pos[k+1][1]);
+      if(d0<bd&&d1<8){bd=d0;c=n;}});}
+    a.push(c);}return a;});
+  playing={k:0,t0:performance.now(),back:back,raf:0};
+  items.forEach(function(i){i.sl=false;}); sel=null;
+  var step=function(now){
+    if(!playing)return;
+    var k=playing.k, t=(now-playing.t0)/D;
+    if(t>=1){
+      if(k+1>=NF-1){
+        items.forEach(function(i){var p=i.pos[NF-1];i.x=p[0];i.y=p[1];i.a=p[2];});
+        playing.k=NF-1; render(); drawFbar();
+        playing.raf=setTimeout(function(){stopPlay();},hold*2);
+        return;
+      }
+      playing.k=k+1; playing.t0=now+hold; t=0;
+      items.forEach(function(i){var p=i.pos[playing.k];i.x=p[0];i.y=p[1];i.a=p[2];});
+      render(); drawFbar();
+      playing.raf=requestAnimationFrame(step); return;
+    }
+    if(t<0){playing.raf=requestAnimationFrame(step);return;}
+    var e=ease(t);
+    items.forEach(function(i,n){
+      if(carry[n][k]!==null)return;
+      var a=i.pos[k], b=i.pos[k+1], P=paths[n][k];
+      if(P){var q=alongPath(P,e);
+        i.x=q[0]+(1-e)*(a[0]-P.s0[0])+e*(b[0]-P.e0[0]);
+        i.y=q[1]+(1-e)*(a[1]-P.s0[1])+e*(b[1]-P.e0[1]);}
+      else{i.x=a[0]+(b[0]-a[0])*e;i.y=a[1]+(b[1]-a[1])*e;}
+      i.a=lerpA(a[2],b[2],e);
+    });
+    items.forEach(function(i,n){var c=carry[n][k]; if(c===null)return; var j=items[c];
+      var o0=[i.pos[k][0]-j.pos[k][0],i.pos[k][1]-j.pos[k][1]], o1=[i.pos[k+1][0]-j.pos[k+1][0],i.pos[k+1][1]-j.pos[k+1][1]];
+      i.x=j.x+o0[0]+(o1[0]-o0[0])*e; i.y=j.y+o0[1]+(o1[1]-o0[1])*e;});
+    render();
+    playing.raf=requestAnimationFrame(step);
+  };
+  /* start from frame 1 */
+  items.forEach(function(i){var p=i.pos[0];i.x=p[0];i.y=p[1];i.a=p[2];});
+  render(); drawFbar();
+  playing.t0=performance.now()+hold;
+  playing.raf=requestAnimationFrame(step);
+}
+function stopPlay(quiet){
+  if(!playing)return;
+  cancelAnimationFrame(playing.raf); clearTimeout(playing.raf);
+  var back=playing.back; playing=null;
+  if(quiet)return;
+  CF=back; items.forEach(function(i){var p=i.pos[CF];i.x=p[0];i.y=p[1];i.a=p[2];});
+  render(); drawFbar();
+}
+function drawFbar(){
+  var b=document.getElementById('fbar'); if(!b)return;
+  var on=animOn;
+  b.style.display=on?'flex':'none';
+  /* With the frame bar tucked away, an animated drill keeps a play button. */
+  var fp=document.getElementById('fplay');
+  if(fp){fp.style.display=(!on&&NF>1)?'flex':'none';fp.textContent=playing?'\u25a0':'\u25b6';fp.setAttribute('aria-label',playing?'Stop':'Play the animation');}
+  var mt=document.getElementById('mAnimTxt'); if(mt)mt.textContent=on?'Hide frames':(NF>1?'Show frames':'Animate');
+  if(!on)return;
+  var cur=playing?playing.k:CF, h='';
+  if(playing){
+    h+='<button data-fb="play" aria-label="Stop" class="fon">■</button><span class="flbl">Frame '+(cur+1)+' of '+NF+'</span>';
+  } else {
+    h+='<button data-fb="play" aria-label="Play"'+(NF<2?' disabled style="opacity:.4"':'')+'>▶</button>';
+    for(var k=0;k<NF;k++)h+='<button data-fb="go" data-v="'+k+'"'+(k===cur?' class="fon"':'')+' aria-label="Frame '+(k+1)+'">'+(k+1)+'</button>';
+    h+='<button data-fb="add" aria-label="Add a frame">+</button>';
+    if(NF>1)h+='<button data-fb="del" aria-label="Remove this frame"'+(fDel?' style="color:var(--danger);border-color:var(--danger)"':'')+'>'+(fDel?'Remove '+(CF+1)+'?':'−')+'</button>';
+    var sp=+(DB.aspd||1); h+='<button data-fb="spd" aria-label="Speed">'+(PSPD.filter(function(x){return x[0]===sp;})[0]||PSPD[1])[1]+'</button>';
+    h+='<button data-fb="hide" aria-label="Hide frames" title="Hide frames">\u2715</button>';
+  }
+  b.innerHTML=h;
+}
+document.getElementById('fbar').addEventListener('click',function(e){
+  var t=e.target.closest('[data-fb]'); if(!t)return;
+  var a=t.dataset.fb;
+  if(a!=='del')fDel=false;
+  if(a==='play')play();
+  else if(playing)return;
+  else if(a==='go')showFrame(+t.dataset.v);
+  else if(a==='add')addFrame();
+  else if(a==='del')delFrame();
+  else if(a==='hide'){if(NF>1)showFrame(0);animOn=false;drawFbar();statusMsg('Frames hidden');return;}
+  else if(a==='spd'){var sp=+(DB.aspd||1), i=PSPD.findIndex(function(x){return x[0]===sp;}); DB.aspd=PSPD[(i+1)%PSPD.length][0]; persist(); drawFbar();}
+  if(a!=='del'&&a!=='play')drawFbar();
+});
+/* Any open pop-up hides the frame bar, so it never sits on top of one. */
+(function(){
+  var pops=[].slice.call(document.querySelectorAll('.pop'));
+  var check=function(){document.body.classList.toggle('popopen',pops.some(function(p){return p.style.display==='block';}));};
+  var mo=new MutationObserver(check);
+  pops.forEach(function(p){mo.observe(p,{attributes:true,attributeFilter:['style']});});
+})();
+document.getElementById('fplay').onclick=function(){play();drawFbar();};
+document.getElementById('mAnim').onclick=function(){
+  closeAll();
+  if(NF>1&&animOn)showFrame(0);
+  animOn=!animOn; drawFbar();
+  if(animOn)statusMsg('Draw where everyone goes, then tap + for the next frame');
 };
 /* ---------- full screen ---------- */
 function fsNote(){document.getElementById('status').textContent='Full screen isn\u2019t available in this view. The installed app will be full screen.';}
@@ -3617,9 +4204,19 @@ function seedDrills(){
       o.drills.forEach(function(d){
         if(!d||!d.snap||!Array.isArray(d.snap.lines)||!Array.isArray(d.snap.items))return;
         var name=String(d.name||'').trim().slice(0,60);
-        if(!name||nameTaken(name))return;
-        DB.drills.push({id:uid(),name:name,saved:d.saved||stamp(),core:true,
-                        tags:okTags(d.tags),fav:false,snap:stableSnap(fixIncoming(cleanSnap(d.snap),o.subv))});
+        if(!name)return;
+        if(nameTaken(name)){
+          /* a club drill already here: bring its family and version note up to date */
+          var ex=(DB.drills||[]).filter(function(x){return x.name===name&&x.core;})[0];
+          if(ex&&!DB.admin&&Array.isArray(d.tags)){var nt=okTags(d.tags);if(JSON.stringify(nt)!==JSON.stringify(ex.tags||[])){ex.tags=nt;}}
+          if(ex&&d.fam){ex.fam=String(d.fam).slice(0,40);ex.ver=+d.ver||1;
+            if(d.snap&&typeof d.snap.vnote==='string')ex.snap.vnote=d.snap.vnote.slice(0,60);}
+          return;
+        }
+        var sd={id:uid(),name:name,saved:d.saved||stamp(),core:true,
+                        tags:okTags(d.tags),fav:false,snap:stableSnap(fixIncoming(cleanSnap(d.snap),o.subv))};
+        if(d.fam){sd.fam=String(d.fam).slice(0,40);sd.ver=+d.ver||1;}
+        DB.drills.push(sd);
         added++;
       });
       DB.seed=ver;
@@ -3648,7 +4245,16 @@ applyLogo();
 document.getElementById('privOk').onclick=function(){document.getElementById('pPriv').style.display='none';};
 document.getElementById('privNever').onclick=function(){DB.privOK=true;persist();document.getElementById('pPriv').style.display='none';};
 setTimeout(privCheck,600);
-if(DB.draft)loadSnap(DB.draft);else paint();
+/* Come back to whatever was on the board: a saved drill or a plan's
+   section being edited, not just the loose draft. */
+(function(){
+  var rc=DB.ctx, done=false;
+  try{
+    if(rc&&rc.k==='drill'){var d0=getDrill(rc.id);if(d0){ctx={k:'drill',id:d0.id};loadSnap(clone(d0.snap));done=true;}}
+    else if(rc&&rc.k==='slot'){var p0=getPlan(rc.p);if(p0&&p0.slots[rc.i]){ctx={k:'slot',p:p0.id,i:rc.i};loadSnap(clone(p0.slots[rc.i].snap));done=true;}}
+  }catch(e){done=false;}
+  if(!done){ctx={k:'draft'};if(DB.draft)loadSnap(DB.draft);else paint();}
+})();
 ui();setStatus();drawPins();
 </script>
 <script>
