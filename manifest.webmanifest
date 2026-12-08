@@ -1,16 +1,31 @@
 {
   "name": "CrossIce — Hockey Whiteboard",
   "short_name": "CrossIce",
-  "description": "Draw hockey drills and build practice plans on a full sheet, halves, quarters or sixths.",
+  "description": "Draw hockey drills, animate them and build practice plans on a full sheet, halves, quarters, sixths or zones.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#1c1c1a",
+  "background_color": "#000000",
   "theme_color": "#1c1c1a",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
